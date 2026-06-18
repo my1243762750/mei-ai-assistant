@@ -117,11 +117,11 @@ const ChatSidebar = () => {
           <stop offset="1" stopColor="#8A35FF" />
         </linearGradient>
       </defs>
-      <circle cx="64" cy="64" r="58" fill="#17171A" />
-      <path d="M35 43C35 34 42 29 51 29H81C90 29 97 34 97 43V66C97 75 90 80 81 80H68L49 98V80C40 79 35 74 35 66V43Z" fill="url(#mei-app-logo-symbol)" />
-      <rect x="49" y="55" width="8" height="14" rx="4" fill="#17171A" />
-      <rect x="62" y="47" width="8" height="22" rx="4" fill="#17171A" />
-      <rect x="75" y="38" width="8" height="31" rx="4" fill="#17171A" />
+      <circle cx="64" cy="64" r="61" fill="#17171A" />
+      <path d="M30 41C30 31 38 25 49 25H83C94 25 102 31 102 41V67C102 77 94 83 83 83H70L47 103V83C36 82 30 76 30 67V41Z" fill="url(#mei-app-logo-symbol)" />
+      <rect x="47" y="54" width="9" height="16" rx="4.5" fill="#17171A" />
+      <rect x="61" y="45" width="9" height="25" rx="4.5" fill="#17171A" />
+      <rect x="75" y="35" width="9" height="35" rx="4.5" fill="#17171A" />
     </svg>
   );
 
