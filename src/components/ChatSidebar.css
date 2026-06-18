@@ -145,6 +145,108 @@
   font-style: italic;
 }
 
+.comment-analysis-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--mei-color-text);
+}
+
+.comment-analysis-header {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--mei-color-border);
+}
+
+.comment-analysis-title {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.comment-analysis-summary {
+  margin-top: 4px;
+  color: var(--mei-color-text-muted);
+  line-height: 1.6;
+}
+
+.comment-analysis-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.comment-analysis-metric {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--mei-color-border);
+  border-radius: var(--mei-radius-md);
+  background: var(--mei-color-surface-muted);
+}
+
+.comment-analysis-metric span {
+  display: block;
+  color: var(--mei-color-text-muted);
+  font-size: 11px;
+}
+
+.comment-analysis-metric strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+}
+
+.comment-analysis-section {
+  padding-top: 2px;
+}
+
+.comment-analysis-section h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.comment-analysis-section ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.comment-analysis-section li {
+  margin-bottom: 4px;
+}
+
+.comment-analysis-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.comment-analysis-tags span {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--mei-color-primary-soft);
+  color: var(--mei-color-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.comment-analysis-section blockquote {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--mei-color-primary);
+  border-radius: var(--mei-radius-sm);
+  background: var(--mei-color-surface-muted);
+  color: var(--mei-color-text);
+}
+
+.comment-analysis-loading {
+  padding: 10px 12px;
+  border-radius: var(--mei-radius-md);
+  background: var(--mei-color-surface-muted);
+  color: var(--mei-color-text-muted);
+}
+
 /* 打字机光标动画 */
 @keyframes blink-cursor {
   50% { opacity: 0; }

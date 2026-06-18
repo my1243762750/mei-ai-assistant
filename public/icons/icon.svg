@@ -1,31 +1,15 @@
 <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#667eea;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#764ba2;stop-opacity:1" />
+    <linearGradient id="mei-symbol" x1="39" y1="31" x2="91" y2="95" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#20D0FF"/>
+      <stop offset="0.45" stop-color="#5968FF"/>
+      <stop offset="1" stop-color="#8A35FF"/>
     </linearGradient>
   </defs>
-  
-  <!-- 背景圆形 -->
-  <circle cx="64" cy="64" r="60" fill="url(#gradient)" stroke="rgba(255,255,255,0.2)" stroke-width="2"/>
-  
-  <!-- 机器人头部 -->
-  <rect x="40" y="35" width="48" height="40" rx="8" fill="rgba(255,255,255,0.9)" stroke="rgba(255,255,255,0.3)" stroke-width="1"/>
-  
-  <!-- 眼睛 -->
-  <circle cx="50" cy="50" r="3" fill="#667eea"/>
-  <circle cx="78" cy="50" r="3" fill="#667eea"/>
-  
-  <!-- 嘴巴 -->
-  <path d="M 55 60 Q 64 65 73 60" stroke="#667eea" stroke-width="2" fill="none"/>
-  
-  <!-- 天线 -->
-  <line x1="64" y1="35" x2="64" y2="25" stroke="rgba(255,255,255,0.8)" stroke-width="2"/>
-  <circle cx="64" cy="23" r="2" fill="rgba(255,255,255,0.8)"/>
-  
-  <!-- 装饰点 -->
-  <circle cx="30" cy="30" r="2" fill="rgba(255,255,255,0.6)"/>
-  <circle cx="98" cy="30" r="2" fill="rgba(255,255,255,0.6)"/>
-  <circle cx="30" cy="98" r="2" fill="rgba(255,255,255,0.6)"/>
-  <circle cx="98" cy="98" r="2" fill="rgba(255,255,255,0.6)"/>
-</svg> 
+
+  <circle cx="64" cy="64" r="58" fill="#17171A"/>
+  <path d="M35 43C35 34 42 29 51 29H81C90 29 97 34 97 43V66C97 75 90 80 81 80H68L49 98V80C40 79 35 74 35 66V43Z" fill="url(#mei-symbol)"/>
+  <rect x="49" y="55" width="8" height="14" rx="4" fill="#17171A"/>
+  <rect x="62" y="47" width="8" height="22" rx="4" fill="#17171A"/>
+  <rect x="75" y="38" width="8" height="31" rx="4" fill="#17171A"/>
+</svg>

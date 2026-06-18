@@ -25,6 +25,32 @@ const SUPPORTED_DOCUMENT_TYPES = [
   'application/pdf'
 ];
 
+const COMMENT_ANALYSIS_SCHEMA_PROMPT = `请分析以下评论，并严格只返回 JSON，不要返回 Markdown、代码块或解释文字。
+JSON 结构：
+{
+  "summary": "一句话总结评论整体结论",
+  "sentiment": { "positive": 0, "neutral": 0, "negative": 0, "label": "正向/中性/负向/两极分化" },
+  "key_findings": ["3-6 个核心发现"],
+  "positive_points": ["正向评价点"],
+  "negative_points": ["负向评价点"],
+  "keywords": ["高频关键词"],
+  "typical_comments": [{ "type": "positive/negative/neutral", "text": "代表性评论原文" }],
+  "risks": ["品牌、产品或舆情风险点"],
+  "action_items": ["建议下一步动作"]
+}
+要求：
+- sentiment 三个数字相加必须等于 100。
+- 数组没有内容时返回空数组。
+- 典型评论最多 5 条，必须来自原评论，不要编造。`;
+
+const extractJsonObject = (content) => {
+  const text = String(content || '').replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) return null;
+  try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+};
+
 function injectHighlightStyleToSidebar() {
   const root = document.querySelector('.ai-chat-sidebar-root');
   if (root && !root.querySelector('#hljs-theme')) {
@@ -49,6 +75,8 @@ const ChatSidebar = () => {
   const styles = {
     chatSidebar: { height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--mei-color-bg)', boxShadow: '-8px 0 24px -8px rgba(108, 99, 255, 0.38)', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', fontSize: UNIFIED_FONT_SIZE, overflow: 'hidden', boxSizing: 'border-box' },
     chatHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', background: 'var(--mei-color-surface)', borderBottom: '1px solid var(--mei-color-border)' },
+    headerBrand: { display: 'flex', alignItems: 'center', gap: '10px' },
+    headerLogo: { width: '34px', height: '34px', display: 'block' },
     headerTitle: { margin: 0, fontSize: UNIFIED_FONT_SIZE, fontWeight: 700, color: 'var(--mei-color-text)' },
     closeBtn: { background: 'var(--mei-color-primary-soft)', border: 'none', fontSize: '20px', color: 'var(--mei-color-primary)', cursor: 'pointer', borderRadius: '8px', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s' },
     chatMessages: { flex: 1, overflowY: 'auto', padding: '24px 18px 12px 18px', background: 'var(--mei-color-bg)', display: 'flex', flexDirection: 'column', gap: '12px' },
@@ -79,6 +107,75 @@ const ChatSidebar = () => {
     textarea: { flex: 1, minHeight: '52px', maxHeight: '120px', resize: 'none', border: '1.5px solid #d0d0d0', borderTop: 'none', borderBottomLeftRadius: '12px', borderBottomRightRadius: '12px', padding: '10px 44px 10px 10px', fontSize: UNIFIED_FONT_SIZE, lineHeight: 1.7, background: '#fff', color: '#222', outline: 'none' },
     sendBtnFloating: { position: 'absolute', right: '8px', bottom: '8px', height: '32px', width: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: MAIN_COLOR, cursor: 'pointer', zIndex: 10 },
   }
+
+  const AppLogo = ({ style }) => (
+    <svg viewBox="0 0 128 128" style={style} aria-hidden="true">
+      <defs>
+        <linearGradient id="mei-app-logo-symbol" x1="39" y1="31" x2="91" y2="95" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#20D0FF" />
+          <stop offset="0.45" stopColor="#5968FF" />
+          <stop offset="1" stopColor="#8A35FF" />
+        </linearGradient>
+      </defs>
+      <circle cx="64" cy="64" r="58" fill="#17171A" />
+      <path d="M35 43C35 34 42 29 51 29H81C90 29 97 34 97 43V66C97 75 90 80 81 80H68L49 98V80C40 79 35 74 35 66V43Z" fill="url(#mei-app-logo-symbol)" />
+      <rect x="49" y="55" width="8" height="14" rx="4" fill="#17171A" />
+      <rect x="62" y="47" width="8" height="22" rx="4" fill="#17171A" />
+      <rect x="75" y="38" width="8" height="31" rx="4" fill="#17171A" />
+    </svg>
+  );
+
+  const StructuredCommentAnalysis = ({ data }) => {
+    const sentiment = data.sentiment || {};
+    const metric = (label, value, color) => (
+      <div className="comment-analysis-metric">
+        <span>{label}</span>
+        <strong style={{ color }}>{Number(value) || 0}%</strong>
+      </div>
+    );
+
+    const list = (title, items) => Array.isArray(items) && items.length ? (
+      <section className="comment-analysis-section">
+        <h4>{title}</h4>
+        <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+      </section>
+    ) : null;
+
+    return (
+      <div className="comment-analysis-card">
+        <div className="comment-analysis-header">
+          <AppLogo style={{ width: 28, height: 28 }} />
+          <div>
+            <div className="comment-analysis-title">评论分析结果</div>
+            <div className="comment-analysis-summary">{data.summary || '暂无总结'}</div>
+          </div>
+        </div>
+        <div className="comment-analysis-metrics">
+          {metric('正向', sentiment.positive, '#16a34a')}
+          {metric('中性', sentiment.neutral, '#64748b')}
+          {metric('负向', sentiment.negative, '#dc2626')}
+          <div className="comment-analysis-metric"><span>倾向</span><strong>{sentiment.label || '未知'}</strong></div>
+        </div>
+        {list('核心发现', data.key_findings)}
+        {list('正向评价', data.positive_points)}
+        {list('负向评价', data.negative_points)}
+        {Array.isArray(data.keywords) && data.keywords.length ? (
+          <section className="comment-analysis-section">
+            <h4>关键词</h4>
+            <div className="comment-analysis-tags">{data.keywords.map((item, index) => <span key={index}>{item}</span>)}</div>
+          </section>
+        ) : null}
+        {Array.isArray(data.typical_comments) && data.typical_comments.length ? (
+          <section className="comment-analysis-section">
+            <h4>典型评论</h4>
+            {data.typical_comments.map((item, index) => <blockquote key={index}>{item.text || item}</blockquote>)}
+          </section>
+        ) : null}
+        {list('风险点', data.risks)}
+        {list('行动建议', data.action_items)}
+      </div>
+    );
+  };
 
   const CodeBlock = ({ language, value, onCopy }) => {
     const [copied, setCopied] = useState(false);
@@ -116,6 +213,8 @@ const ChatSidebar = () => {
 
   const renderMessageContent = (message) => {
     const content = message.content || '';
+    const isCommentAnalysis = message.intent === 'comment-analysis';
+    const structuredAnalysis = message.analysis || (isCommentAnalysis ? extractJsonObject(content) : null);
     let thought = '', answer = content;
     if (content.includes('<think>')) {
       const parts = content.split('</think>');
@@ -132,7 +231,12 @@ const ChatSidebar = () => {
           </div>
         )}
         {thought && <ThoughtBlock thought={thought} isComplete={content.includes('</think>')} />}
+        {structuredAnalysis && <StructuredCommentAnalysis data={structuredAnalysis} />}
+        {isCommentAnalysis && !structuredAnalysis && isLoading && answer && (
+          <div className="comment-analysis-loading">正在整理结构化分析...</div>
+        )}
         {(answer || (isComplete && !thought)) && (
+          !structuredAnalysis && !(isCommentAnalysis && isLoading) &&
           <MarkdownRenderer
               className={`markdown-body ${!isComplete ? 'typing-cursor' : ''}`}
               content={answer}
@@ -304,11 +408,11 @@ const ChatSidebar = () => {
   const handleSummarizeComments = async () => {
     if (!commentsData?.comments.length) return; setShowCommentsPanel(false); setIsLoading(true);
     const label = commentsData.platform === 'douyin' ? '抖音' : 'B站';
-    setMessages(prev => [...prev, { type: 'user', content: `📊 分析 ${label} 评论` }, { type: 'assistant', content: '<think>正在分析评论...</think>' }]);
-    const prompt = `分析以下评论：\n${commentsData.comments.map(c => c.comment).join('\n')}`;
+    setMessages(prev => [...prev, { type: 'user', content: `分析 ${label} 评论` }, { type: 'assistant', content: '<think>正在分析评论...</think>', intent: 'comment-analysis' }]);
+    const prompt = `${COMMENT_ANALYSIS_SCHEMA_PROMPT}\n\n评论数据：\n${commentsData.comments.map((c, index) => `${index + 1}. ${c.comment}`).join('\n')}`;
     try {
       await callAPI(prompt);
-      setMessages(prev => { const next = [...prev]; if (next[next.length - 1].content.includes('正在分析')) next[next.length - 1] = { type: 'assistant', content: '' }; return next; });
+      setMessages(prev => { const next = [...prev]; if (next[next.length - 1].content.includes('正在分析')) next[next.length - 1] = { type: 'assistant', content: '', intent: 'comment-analysis' }; return next; });
     } catch (err) { setMessages(prev => [...prev, { type: 'assistant', content: err.message }]); setIsLoading(false); }
   };
 
@@ -423,7 +527,10 @@ const ChatSidebar = () => {
   return (
     <div className="ai-chat-sidebar-root" ref={sidebarRef} style={styles.chatSidebar}>
       <div style={styles.chatHeader}>
-        <h3 style={styles.headerTitle}>Yang Chat</h3>
+        <div style={styles.headerBrand}>
+          <AppLogo style={styles.headerLogo} />
+          <h3 style={styles.headerTitle}>Mei Comment AI</h3>
+        </div>
         <button style={styles.closeBtn} onClick={() => window.removeSidebar?.()}>×</button>
       </div>
       
