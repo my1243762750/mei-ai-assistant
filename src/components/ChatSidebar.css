@@ -72,6 +72,11 @@
   color: var(--mei-color-text);
 }
 
+.mei-user-message .markdown-body,
+.mei-user-message .markdown-body p {
+  color: #fff;
+}
+
 .markdown-body p {
   margin: 6px 0;
 }
@@ -148,7 +153,7 @@
 .comment-analysis-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   color: var(--mei-color-text);
 }
 
@@ -161,40 +166,26 @@
 }
 
 .comment-analysis-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
   font-weight: 800;
+}
+
+.comment-analysis-confidence {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--mei-color-primary-soft);
+  color: var(--mei-color-primary);
+  font-size: 10px;
+  line-height: 1.4;
 }
 
 .comment-analysis-summary {
   margin-top: 4px;
   color: var(--mei-color-text-muted);
   line-height: 1.6;
-}
-
-.comment-analysis-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.comment-analysis-metric {
-  min-width: 0;
-  padding: 9px 10px;
-  border: 1px solid var(--mei-color-border);
-  border-radius: var(--mei-radius-md);
-  background: var(--mei-color-surface-muted);
-}
-
-.comment-analysis-metric span {
-  display: block;
-  color: var(--mei-color-text-muted);
-  font-size: 11px;
-}
-
-.comment-analysis-metric strong {
-  display: block;
-  margin-top: 3px;
-  font-size: 14px;
 }
 
 .comment-analysis-section {
@@ -205,6 +196,142 @@
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 800;
+}
+
+.comment-analysis-decision-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+
+.comment-analysis-decision {
+  padding: 9px 11px;
+  border: 1px solid var(--mei-color-border);
+  border-radius: var(--mei-radius-md);
+  background: var(--mei-color-surface-muted);
+}
+
+.comment-analysis-decision.positive {
+  border-left: 4px solid #16a34a;
+}
+
+.comment-analysis-decision.negative {
+  border-left: 4px solid #dc2626;
+}
+
+.comment-analysis-decision.value {
+  border-left: 4px solid var(--mei-color-primary);
+}
+
+.comment-analysis-decision-title {
+  margin-bottom: 4px;
+  color: var(--mei-color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.comment-analysis-decision strong {
+  display: block;
+  font-size: 13px;
+}
+
+.comment-analysis-decision p {
+  margin: 4px 0 0;
+}
+
+.comment-opinion-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.comment-opinion-row {
+  padding: 9px 10px;
+  border: 1px solid var(--mei-color-border);
+  border-radius: var(--mei-radius-md);
+  background: var(--mei-color-surface-muted);
+}
+
+.comment-opinion-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.comment-opinion-head strong {
+  min-width: 0;
+  font-size: 12px;
+}
+
+.comment-opinion-head span {
+  flex-shrink: 0;
+  color: var(--mei-color-text-muted);
+  font-size: 10px;
+}
+
+.comment-opinion-track {
+  height: 8px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--mei-color-border);
+}
+
+.comment-opinion-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mei-color-primary);
+}
+
+.comment-opinion-bar.recommend {
+  background: #16a34a;
+}
+
+.comment-opinion-bar.avoid,
+.comment-opinion-bar.concern {
+  background: #dc2626;
+}
+
+.comment-opinion-bar.compare {
+  background: #7c6dff;
+}
+
+.comment-opinion-row p {
+  margin: 6px 0 0;
+  color: var(--mei-color-text-muted);
+  line-height: 1.5;
+}
+
+.comment-analysis-decision small,
+.comment-analysis-controversy small {
+  display: block;
+  margin-top: 4px;
+  color: var(--mei-color-text-muted);
+  line-height: 1.5;
+}
+
+.comment-analysis-controversy {
+  padding: 8px 10px;
+  border-radius: var(--mei-radius-md);
+  background: var(--mei-color-surface-muted);
+}
+
+.comment-analysis-controversy + .comment-analysis-controversy {
+  margin-top: 8px;
+}
+
+.comment-analysis-controversy p {
+  margin: 4px 0;
+}
+
+.comment-analysis-advice {
+  margin: 0 0 8px;
+  padding: 9px 10px;
+  border-radius: var(--mei-radius-md);
+  background: var(--mei-color-primary-soft);
+  color: var(--mei-color-primary);
+  font-weight: 700;
 }
 
 .comment-analysis-section ul {
@@ -238,6 +365,18 @@
   border-radius: var(--mei-radius-sm);
   background: var(--mei-color-surface-muted);
   color: var(--mei-color-text);
+}
+
+.comment-analysis-more-btn {
+  align-self: flex-start;
+  padding: 6px 10px;
+  border: 1px solid var(--mei-color-border);
+  border-radius: var(--mei-radius-md);
+  background: var(--mei-color-surface);
+  color: var(--mei-color-primary);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .comment-analysis-loading {

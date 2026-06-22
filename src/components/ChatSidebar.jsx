@@ -28,20 +28,32 @@ const SUPPORTED_DOCUMENT_TYPES = [
 const COMMENT_ANALYSIS_SCHEMA_PROMPT = `请分析以下评论，并严格只返回 JSON，不要返回 Markdown、代码块或解释文字。
 JSON 结构：
 {
-  "summary": "一句话总结评论整体结论",
-  "sentiment": { "positive": 0, "neutral": 0, "negative": 0, "label": "正向/中性/负向/两极分化" },
-  "key_findings": ["3-6 个核心发现"],
-  "positive_points": ["正向评价点"],
-  "negative_points": ["负向评价点"],
-  "keywords": ["高频关键词"],
-  "typical_comments": [{ "type": "positive/negative/neutral", "text": "代表性评论原文" }],
-  "risks": ["品牌、产品或舆情风险点"],
-  "action_items": ["建议下一步动作"]
+  "consensus": {
+    "headline": "基于观点人数得出的总体结论",
+    "confidence": "高/中/低",
+    "total_comments": 0
+  },
+  "opinion_groups": [
+    {
+      "label": "同类观点名称",
+      "count": 0,
+      "ratio": 0,
+      "stance": "recommend/avoid/concern/compare/neutral",
+      "summary": "这一组观点的一句话说明",
+      "examples": ["代表性评论原文，最多2条"]
+    }
+  ],
+  "common_pain_points": ["评论中反复出现的问题/槽点"],
+  "decision_advice": "基于观点分布给出的一句话建议"
 }
 要求：
-- sentiment 三个数字相加必须等于 100。
+- 先合并同类观点，再统计每类观点人数，不要重复统计语义相同的观点。
+- 同一条评论最多归入一个最主要观点。
+- opinion_groups 按 count 从高到低排序，最多返回 6 条。
+- ratio 是该观点 count / total_comments 的百分比整数。
 - 数组没有内容时返回空数组。
-- 典型评论最多 5 条，必须来自原评论，不要编造。`;
+- examples 必须来自原评论，不要编造。
+- 适配任意主题：产品、品牌、技术栈、AI 工具、服务、课程等。`;
 
 const extractJsonObject = (content) => {
   const text = String(content || '').replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -71,6 +83,7 @@ const ChatSidebar = () => {
   const MAIN_COLOR_HIGHLIGHT = 'var(--mei-color-primary)';
   const MAIN_COLOR_LIGHT = 'var(--mei-color-primary-soft)';
   const DARK_TEXT = 'var(--mei-color-text)';
+  const [isInputFocused, setIsInputFocused] = useState(false);
 
   const styles = {
     chatSidebar: { height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--mei-color-bg)', boxShadow: '-8px 0 24px -8px rgba(108, 99, 255, 0.38)', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', fontSize: UNIFIED_FONT_SIZE, overflow: 'hidden', boxSizing: 'border-box' },
@@ -98,13 +111,14 @@ const ChatSidebar = () => {
     modelMenu: { position: 'absolute', left: '0', zIndex: 100, minWidth: '220px', background: '#fff', color: DARK_TEXT, borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.18)', padding: '8px 0', border: `1.5px solid ${MAIN_COLOR_LIGHT}` },
     modelMenuItem: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 18px', cursor: 'pointer', border: 'none', background: 'none', width: '100%', fontSize: UNIFIED_FONT_SIZE, color: DARK_TEXT, borderRadius: '8px', margin: '0 4px' },
     tooltip: { position: 'absolute', bottom: '110%', left: '50%', transform: 'translateX(-50%)', background: '#222', color: '#fff', padding: '5px 12px', borderRadius: '6px', fontSize: UNIFIED_FONT_SIZE, whiteSpace: 'nowrap', zIndex: 999, pointerEvents: 'none' },
-    contextTray: { display: 'flex', gap: '8px', padding: '8px 12px', overflowX: 'auto', background: '#fff', border: '1.5px solid #d0d0d0', borderBottom: 'none', borderTopLeftRadius: '12px', borderTopRightRadius: '12px', alignItems: 'center', minHeight: '40px', scrollbarWidth: 'none' },
+    contextTray: { display: 'flex', gap: '8px', padding: '8px 12px', overflowX: 'auto', background: '#fff', border: '1px solid #d7dbe5', borderBottom: 'none', borderTopLeftRadius: '12px', borderTopRightRadius: '12px', alignItems: 'center', minHeight: '40px', scrollbarWidth: 'none' },
     contextCard: { display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 8px', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '11px', fontWeight: 600, color: '#475569', whiteSpace: 'nowrap', transition: 'all 0.2s' },
     contextCardWeb: { background: '#e0e7ff', borderColor: '#c7d2fe', color: '#4f46e5' },
     contextCardRemove: { background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '2px', display: 'flex', alignItems: 'center', borderRadius: '4px' },
     imageThumbnail: { width: '24px', height: '24px', borderRadius: '4px', objectFit: 'cover' },
     inputWrapper: { display: 'flex', flexDirection: 'column', position: 'relative' },
-    textarea: { flex: 1, minHeight: '52px', maxHeight: '120px', resize: 'none', border: '1.5px solid #d0d0d0', borderTop: 'none', borderBottomLeftRadius: '12px', borderBottomRightRadius: '12px', padding: '10px 44px 10px 10px', fontSize: UNIFIED_FONT_SIZE, lineHeight: 1.7, background: '#fff', color: '#222', outline: 'none' },
+    textarea: { flex: 1, minHeight: '52px', maxHeight: '120px', resize: 'none', border: '1px solid #d7dbe5', boxShadow: 'none', borderBottomLeftRadius: '12px', borderBottomRightRadius: '12px', padding: '10px 44px 10px 10px', fontSize: UNIFIED_FONT_SIZE, lineHeight: 1.7, background: '#fff', color: '#222', outline: 'none', transition: 'border-color 0.18s, box-shadow 0.18s' },
+    textareaFocused: { borderColor: 'var(--mei-color-primary)', boxShadow: 'none' },
     sendBtnFloating: { position: 'absolute', right: '8px', bottom: '8px', height: '32px', width: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: MAIN_COLOR, cursor: 'pointer', zIndex: 10 },
   }
 
@@ -126,13 +140,12 @@ const ChatSidebar = () => {
   );
 
   const StructuredCommentAnalysis = ({ data }) => {
+    const [showMore, setShowMore] = useState(false);
     const sentiment = data.sentiment || {};
-    const metric = (label, value, color) => (
-      <div className="comment-analysis-metric">
-        <span>{label}</span>
-        <strong style={{ color }}>{Number(value) || 0}%</strong>
-      </div>
-    );
+    const consensus = data.consensus || { headline: data.summary, confidence: sentiment.label, reason: '' };
+    const opinionGroups = data.opinion_groups || [];
+    const maxCount = Math.max(...opinionGroups.map(item => Number(item.count) || 0), 1);
+    const stanceText = { recommend: '推荐', avoid: '避坑', concern: '顾虑', compare: '对比', neutral: '中性' };
 
     const list = (title, items) => Array.isArray(items) && items.length ? (
       <section className="comment-analysis-section">
@@ -146,33 +159,58 @@ const ChatSidebar = () => {
         <div className="comment-analysis-header">
           <AppLogo style={{ width: 28, height: 28 }} />
           <div>
-            <div className="comment-analysis-title">评论分析结果</div>
-            <div className="comment-analysis-summary">{data.summary || '暂无总结'}</div>
+            <div className="comment-analysis-title">
+              评论区结论
+              <span className="comment-analysis-confidence">{consensus.confidence || '未知'}</span>
+            </div>
+            <div className="comment-analysis-summary">{consensus.headline || '暂无明确共识'}</div>
           </div>
         </div>
-        <div className="comment-analysis-metrics">
-          {metric('正向', sentiment.positive, '#16a34a')}
-          {metric('中性', sentiment.neutral, '#64748b')}
-          {metric('负向', sentiment.negative, '#dc2626')}
-          <div className="comment-analysis-metric"><span>倾向</span><strong>{sentiment.label || '未知'}</strong></div>
-        </div>
-        {list('核心发现', data.key_findings)}
-        {list('正向评价', data.positive_points)}
-        {list('负向评价', data.negative_points)}
-        {Array.isArray(data.keywords) && data.keywords.length ? (
+        {opinionGroups.length ? (
           <section className="comment-analysis-section">
-            <h4>关键词</h4>
-            <div className="comment-analysis-tags">{data.keywords.map((item, index) => <span key={index}>{item}</span>)}</div>
+            <h4>观点分布</h4>
+            <div className="comment-opinion-chart">
+              {opinionGroups.map((item, index) => {
+                const count = Number(item.count) || 0;
+                const width = Math.max(8, Math.round((count / maxCount) * 100));
+                return (
+                  <div className="comment-opinion-row" key={index}>
+                    <div className="comment-opinion-head">
+                      <strong>{item.label}</strong>
+                      <span>{count}条 · {Number(item.ratio) || 0}% · {stanceText[item.stance] || item.stance || '观点'}</span>
+                    </div>
+                    <div className="comment-opinion-track">
+                      <div className={`comment-opinion-bar ${item.stance || 'neutral'}`} style={{ width: `${width}%` }} />
+                    </div>
+                    {item.summary && <p>{item.summary}</p>}
+                  </div>
+                );
+              })}
+            </div>
           </section>
         ) : null}
-        {Array.isArray(data.typical_comments) && data.typical_comments.length ? (
+        {data.decision_advice && (
           <section className="comment-analysis-section">
-            <h4>典型评论</h4>
-            {data.typical_comments.map((item, index) => <blockquote key={index}>{item.text || item}</blockquote>)}
+            <h4>一句话建议</h4>
+            <p className="comment-analysis-advice">{data.decision_advice}</p>
+          </section>
+        )}
+        {opinionGroups.some(item => item.examples?.length) ? (
+          <section className="comment-analysis-section">
+            <h4>代表评论</h4>
+            {opinionGroups.flatMap(item => (item.examples || []).slice(0, 1)).slice(0, 3).map((text, index) => <blockquote key={index}>{text}</blockquote>)}
           </section>
         ) : null}
-        {list('风险点', data.risks)}
-        {list('行动建议', data.action_items)}
+        {data.common_pain_points?.length ? (
+          <button className="comment-analysis-more-btn" onClick={() => setShowMore(!showMore)}>
+            {showMore ? '收起更多' : '展开更多'}
+          </button>
+        ) : null}
+        {showMore && (
+          <>
+            {list('共同槽点', data.common_pain_points || data.negative_points)}
+          </>
+        )}
       </div>
     );
   };
@@ -350,11 +388,28 @@ const ChatSidebar = () => {
           });
           setIsLoading(false); return;
         }
-        if (done) { setIsLoading(false); return; }
+        if (done) {
+          setMessages(prev => {
+            const last = prev[prev.length - 1];
+            if (last?.type === 'assistant' && last.intent === 'comment-analysis' && last.content.trim() === '<think>正在分析评论...</think>') {
+              const next = [...prev];
+              next[next.length - 1] = { ...last, content: '模型没有返回分析内容，请减少评论数量或换一个模型重试。' };
+              return next;
+            }
+            return prev;
+          });
+          setIsLoading(false);
+          return;
+        }
         if (content) {
           setMessages(prev => {
             const last = prev[prev.length - 1];
-            if (last?.type === 'assistant') { const next = [...prev]; next[next.length - 1] = { ...last, content: last.content + content }; return next; }
+            if (last?.type === 'assistant') {
+              const next = [...prev];
+              const isAnalysisPlaceholder = last.intent === 'comment-analysis' && last.content.trim() === '<think>正在分析评论...</think>';
+              next[next.length - 1] = { ...last, content: isAnalysisPlaceholder ? content : last.content + content };
+              return next;
+            }
             return [...prev, { type: 'assistant', content }];
           });
         }
@@ -409,10 +464,14 @@ const ChatSidebar = () => {
     if (!commentsData?.comments.length) return; setShowCommentsPanel(false); setIsLoading(true);
     const label = commentsData.platform === 'douyin' ? '抖音' : 'B站';
     setMessages(prev => [...prev, { type: 'user', content: `分析 ${label} 评论` }, { type: 'assistant', content: '<think>正在分析评论...</think>', intent: 'comment-analysis' }]);
-    const prompt = `${COMMENT_ANALYSIS_SCHEMA_PROMPT}\n\n评论数据：\n${commentsData.comments.map((c, index) => `${index + 1}. ${c.comment}`).join('\n')}`;
+    const uniqueComments = [...new Map(commentsData.comments
+      .map(c => String(c.comment || '').trim())
+      .filter(Boolean)
+      .map(text => [text.replace(/\s+/g, ' ').toLowerCase(), text])
+    ).values()];
+    const prompt = `${COMMENT_ANALYSIS_SCHEMA_PROMPT}\n\n评论总数：${commentsData.comments.length}\n去重后评论数：${uniqueComments.length}\n请基于去重后评论统计观点人数。\n\n评论数据：\n${uniqueComments.map((comment, index) => `${index + 1}. ${comment}`).join('\n')}`;
     try {
       await callAPI(prompt);
-      setMessages(prev => { const next = [...prev]; if (next[next.length - 1].content.includes('正在分析')) next[next.length - 1] = { type: 'assistant', content: '', intent: 'comment-analysis' }; return next; });
     } catch (err) { setMessages(prev => [...prev, { type: 'assistant', content: err.message }]); setIsLoading(false); }
   };
 
@@ -542,7 +601,7 @@ const ChatSidebar = () => {
           </div>
         )}
         {messages.map((m, i) => (
-          <div key={i} style={{...styles.message, ...(m.type === 'user' ? styles.messageUser : styles.messageAssistant)}}>
+          <div key={i} className={m.type === 'user' ? 'mei-user-message' : undefined} style={{...styles.message, ...(m.type === 'user' ? styles.messageUser : styles.messageAssistant)}}>
             <div style={{...styles.messageContent, ...(m.type === 'user' ? styles.messageContentUser : styles.messageContentAssistant)}}>{renderMessageContent(m)}</div>
           </div>
         ))}
@@ -603,9 +662,9 @@ const ChatSidebar = () => {
             </div>
           )}
           <div style={styles.inputRow}>
-            <textarea ref={textareaRef} value={inputValue} onChange={e => setInputValue(e.target.value)} onKeyPress={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} placeholder={(!apiKey && !currentProvider?.isLocal) ? '请先配置 API Key...' : '输入问题...'} disabled={(!apiKey && !currentProvider?.isLocal) || isLoading} style={{...styles.textarea, borderTopLeftRadius: (useCurrent || currentImage || currentDocument) ? '0' : '12px', borderTopRightRadius: (useCurrent || currentImage || currentDocument) ? '0' : '12px'}} />
+            <textarea ref={textareaRef} value={inputValue} onFocus={() => setIsInputFocused(true)} onBlur={() => setIsInputFocused(false)} onChange={e => setInputValue(e.target.value)} onKeyPress={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} placeholder={(!apiKey && !currentProvider?.isLocal) ? '请先配置 API Key...' : '输入问题...'} disabled={(!apiKey && !currentProvider?.isLocal) || isLoading} style={{...styles.textarea, ...(isInputFocused ? styles.textareaFocused : {}), borderTop: (useCurrent || currentImage || currentDocument) ? 'none' : undefined, borderTopLeftRadius: (useCurrent || currentImage || currentDocument) ? '0' : '12px', borderTopRightRadius: (useCurrent || currentImage || currentDocument) ? '0' : '12px'}} />
             <button onClick={isLoading ? abortAPI : sendMessage} style={styles.sendBtnFloating}>
-              {isLoading ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={MAIN_COLOR_HIGHLIGHT} strokeWidth="2.5"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> : <svg viewBox="0 0 1024 1024" width="20" height="20" fill={inputValue.trim() || currentImage || currentDocument ? MAIN_COLOR_HIGHLIGHT : '#b3b8e0'}><path d="M865.28 202.5472c-17.1008-15.2576-41.0624-19.6608-62.5664-11.5712L177.7664 427.1104c-23.2448 8.8064-38.5024 29.696-39.6288 54.5792-1.1264 24.8832 11.9808 47.104 34.4064 58.0608l97.5872 47.7184c4.5056 2.2528 8.0896 6.0416 9.9328 10.6496l65.4336 161.1776c7.7824 19.1488 24.4736 32.9728 44.7488 37.0688 20.2752 4.096 41.0624-2.1504 55.6032-16.7936l36.352-36.352c6.4512-6.4512 16.5888-7.8848 24.576-3.3792l156.5696 88.8832c9.4208 5.3248 19.8656 8.0896 30.3104 8.0896 8.192 0 16.4864-1.6384 24.2688-5.0176 17.8176-7.68 30.72-22.8352 35.4304-41.6768l130.7648-527.1552c5.5296-22.016-1.7408-45.2608-18.8416-60.416z"/></svg>}
+              <svg viewBox="0 0 1024 1024" width="20" height="20" fill={!isLoading && (inputValue.trim() || currentImage || currentDocument) ? MAIN_COLOR_HIGHLIGHT : '#b3b8e0'}><path d="M865.28 202.5472c-17.1008-15.2576-41.0624-19.6608-62.5664-11.5712L177.7664 427.1104c-23.2448 8.8064-38.5024 29.696-39.6288 54.5792-1.1264 24.8832 11.9808 47.104 34.4064 58.0608l97.5872 47.7184c4.5056 2.2528 8.0896 6.0416 9.9328 10.6496l65.4336 161.1776c7.7824 19.1488 24.4736 32.9728 44.7488 37.0688 20.2752 4.096 41.0624-2.1504 55.6032-16.7936l36.352-36.352c6.4512-6.4512 16.5888-7.8848 24.576-3.3792l156.5696 88.8832c9.4208 5.3248 19.8656 8.0896 30.3104 8.0896 8.192 0 16.4864-1.6384 24.2688-5.0176 17.8176-7.68 30.72-22.8352 35.4304-41.6768l130.7648-527.1552c5.5296-22.016-1.7408-45.2608-18.8416-60.416z"/></svg>
             </button>
           </div>
         </div>
