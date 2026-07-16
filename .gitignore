@@ -71,3 +71,4 @@ web-ext-artifacts/
 
 # 其他
 .turbo/
+.worktrees/
