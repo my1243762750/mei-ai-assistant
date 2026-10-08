@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>网页 AI 侧边栏</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header>
+      <nav aria-label="选择网站">
+        <button type="button" data-site="doubao" aria-pressed="true">豆包</button>
+        <button type="button" data-site="deepseek" aria-pressed="false">DeepSeek</button>
+      </nav>
+      <label class="page-toggle"><input id="include-page" type="checkbox" />引用当前页</label>
+      <a id="open-site" href="https://www.doubao.com/chat/" target="_blank" rel="noopener noreferrer">新标签打开</a>
+    </header>
+    <p id="context-status" role="status" hidden></p>
+    <main>
+      <iframe id="doubao" title="豆包网页版" src="https://www.doubao.com/chat/"></iframe>
+      <iframe id="deepseek" title="DeepSeek 网页版" data-src="https://chat.deepseek.com/" hidden></iframe>
+      <p id="error" hidden>DeepSeek 嵌入失败，请检查扩展的站点权限。</p>
+    </main>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>
