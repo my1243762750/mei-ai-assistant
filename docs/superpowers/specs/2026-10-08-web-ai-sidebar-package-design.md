@@ -7,6 +7,7 @@
 ## 工程结构
 
 - `web-ai-sidebar/` 保留现有源码和简洁 README，新增独立 `package.json` 与少量构建脚本。
+- 沿用主项目现有气泡图标，复制所需尺寸到独立工程并写入扩展清单。
 - `npm run build` 校验清单及源码文件，复制运行所需文件到 `web-ai-sidebar/dist/`；不改变插件运行逻辑。
 - `npm run package` 基于构建目录生成 `web-ai-sidebar/web-ai-sidebar.zip`，ZIP 根目录直接包含 `manifest.json`。
 - 产物由现有仓库 `.gitignore` 排除。根目录原有 React/Vite 插件及构建脚本保持独立。
