@@ -1,8 +1,31 @@
+import { sendToDoubao } from './src/doubao.js'
+import { sendToDeepseek } from './src/deepseek.js'
+
 if (window.top !== window) {
   const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
+  const senders = {
+    'www.doubao.com': sendToDoubao,
+    'chat.deepseek.com': sendToDeepseek
+  }
 
   window.addEventListener('message', async event => {
-    if (event.origin !== extensionOrigin || event.data?.type !== 'mei-ai-attach') return
+    if (event.source !== window.parent || event.origin !== extensionOrigin) return
+
+    if (event.data?.type === 'mei-ai-send') {
+      const { requestId, question } = event.data
+      if (typeof requestId !== 'string' || typeof question !== 'string' || !question.trim()) return
+      try {
+        const send = senders[location.hostname]
+        if (!send) throw new Error('当前网站没有发送适配器')
+        await send(question.trim())
+        window.parent.postMessage({ type: 'mei-ai-send-result', requestId, success: true }, extensionOrigin)
+      } catch (error) {
+        window.parent.postMessage({ type: 'mei-ai-send-result', requestId, success: false, error: error.message }, extensionOrigin)
+      }
+      return
+    }
+
+    if (event.data?.type !== 'mei-ai-attach') return
 
     const { requestId, text } = event.data
     const findInput = () => [...document.querySelectorAll('input[type="file"]')].find(element =>
@@ -34,4 +57,5 @@ if (window.top !== window) {
       window.parent.postMessage({ type: 'mei-ai-attach-result', requestId, success: false }, extensionOrigin)
     }
   })
+  window.parent.postMessage({ type: 'mei-ai-ready' }, extensionOrigin)
 }

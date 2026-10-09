@@ -1,0 +1,26 @@
+:root { font-family: system-ui, sans-serif; color: #18212f; background: #f3f5fa; }
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; min-height: 0; }
+.toolbar { display: flex; align-items: center; gap: 24px; padding: 14px 20px; background: #fff; border-bottom: 1px solid #dfe4ee; }
+.brand { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.brand img { width: 36px; height: 36px; }
+.brand div { display: flex; flex-direction: column; }
+.brand strong { font-size: 17px; }
+.brand span { color: #697487; font-size: 12px; }
+form { display: flex; align-items: center; gap: 10px; width: min(900px, 100%); margin-left: auto; }
+form label { font-size: 13px; font-weight: 600; }
+textarea { flex: 1; min-width: 160px; max-height: 130px; resize: vertical; padding: 10px 12px; border: 1px solid #cbd4e5; border-radius: 10px; font: inherit; }
+textarea:focus { outline: 2px solid #8faeff; outline-offset: 1px; }
+button { flex: 0 0 auto; padding: 11px 16px; border: 0; border-radius: 10px; background: #315fdd; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .55; cursor: wait; }
+main { display: flex; flex: 1; min-height: 0; gap: 12px; padding: 12px; overflow-x: auto; }
+.provider { display: flex; flex: 1 0 460px; flex-direction: column; min-width: 0; overflow: hidden; background: #fff; border: 1px solid #dfe4ee; border-radius: 12px; }
+.provider header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid #e8ecf3; }
+.provider h2 { margin: 0; font-size: 15px; }
+.provider a { color: #315fdd; font-size: 12px; white-space: nowrap; }
+.status { min-height: 30px; margin: 0; padding: 6px 14px; color: #526078; background: #f8faff; font-size: 12px; }
+.status[data-state="error"] { color: #a72c2c; background: #fff4f4; }
+.status[data-state="success"] { color: #21569a; background: #f0f6ff; }
+.provider iframe { width: 100%; flex: 1; border: 0; }
+@media (max-width: 800px) { .toolbar { align-items: stretch; flex-direction: column; gap: 12px; } form { margin-left: 0; } }

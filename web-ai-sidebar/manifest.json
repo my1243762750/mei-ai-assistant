@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "网页 AI 侧边栏",
-  "version": "0.1.0",
-  "description": "在侧边栏切换豆包和 DeepSeek 网页版",
+  "version": "0.2.0",
+  "description": "在侧边栏使用豆包和 DeepSeek，并在工作台一问多答",
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "permissions": ["sidePanel", "declarativeNetRequestWithHostAccess", "activeTab", "scripting", "tabs"],
   "host_permissions": ["https://chat.deepseek.com/*", "https://www.doubao.com/*"],

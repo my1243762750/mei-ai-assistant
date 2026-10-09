@@ -1,7 +1,6 @@
-const sites = {
-  doubao: 'https://www.doubao.com/chat/',
-  deepseek: 'https://chat.deepseek.com/'
-}
+import { prepareFrame, providers } from './src/providers.js'
+
+const sites = Object.fromEntries(providers.map(provider => [provider.id, provider]))
 
 document.querySelectorAll('nav button').forEach(button => {
   button.addEventListener('click', async () => {
@@ -12,7 +11,7 @@ document.querySelectorAll('nav button').forEach(button => {
     document.querySelectorAll('iframe').forEach(frame => {
       frame.hidden = frame.id !== selected
     })
-    document.getElementById('open-site').href = sites[selected]
+    document.getElementById('open-site').href = sites[selected].url
     const error = document.getElementById('error')
     error.hidden = true
     document.getElementById('include-page').checked = false
@@ -20,21 +19,7 @@ document.querySelectorAll('nav button').forEach(button => {
     if (selected !== 'deepseek') return
 
     try {
-      await chrome.declarativeNetRequest.updateDynamicRules({
-        removeRuleIds: [1],
-        addRules: [{
-          id: 1,
-          action: {
-            type: 'modifyHeaders',
-            responseHeaders: [{ header: 'content-security-policy', operation: 'remove' }]
-          },
-          condition: {
-            requestDomains: ['chat.deepseek.com'],
-            initiatorDomains: [chrome.runtime.id],
-            resourceTypes: ['sub_frame']
-          }
-        }]
-      })
+      await prepareFrame(sites[selected])
       const frame = document.getElementById('deepseek')
       if (!frame.hasAttribute('src')) frame.src = frame.dataset.src
     } catch {
