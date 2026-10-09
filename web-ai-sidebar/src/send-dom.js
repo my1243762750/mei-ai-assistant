@@ -27,6 +27,13 @@ function fillInput(input, question) {
     const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
     Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, question)
     input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: question }))
+  } else if (input.matches('[data-slate-editor="true"]')) {
+    input.dispatchEvent(new InputEvent('beforeinput', {
+      bubbles: true,
+      cancelable: true,
+      inputType: 'insertText',
+      data: question
+    }))
   } else {
     document.execCommand('insertText', false, question)
   }
