@@ -5,7 +5,10 @@ function visible(element) {
 }
 
 function currentText(input) {
-  return 'value' in input ? input.value : input.innerText
+  if ('value' in input) return input.value
+  const text = input.innerText
+  const placeholder = input.getAttribute?.('data-placeholder') || input.getAttribute?.('aria-placeholder')
+  return text.trim() === placeholder?.trim() ? '' : text
 }
 
 function findInput(selectors) {
@@ -23,10 +26,6 @@ function fillInput(input, question) {
     input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: question }))
   } else {
     document.execCommand('insertText', false, question)
-    if (currentText(input).trim() !== question) {
-      input.textContent = question
-      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: question }))
-    }
   }
   if (currentText(input).trim() !== question) throw new Error('网页输入框未接受问题')
 }
@@ -74,8 +73,9 @@ function waitForClear(input) {
 export async function sendQuestion(question, selectors) {
   const input = findInput(selectors.inputs)
   if (!input) throw new Error('找不到网页输入框；请确认已登录')
-  if (currentText(input).trim()) throw new Error('网页输入框已有草稿，请先处理后重试')
-  fillInput(input, question)
+  const draft = currentText(input).trim()
+  if (draft && draft !== question) throw new Error('网页输入框已有其他草稿，请先处理后重试')
+  if (!draft) fillInput(input, question)
   await new Promise(resolve => setTimeout(resolve, 150))
   if (currentText(input).trim() !== question) throw new Error('网页输入框未保留问题')
   const button = selectors.fallbackButton?.(input) || findSendButton(input, selectors.buttons)

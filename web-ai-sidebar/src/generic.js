@@ -1,6 +1,6 @@
 import { sendQuestion } from './send-dom.js'
 
-export function sendGeneric(question) {
+export function sendGeneric(question, overrides = {}) {
   return sendQuestion(question, {
     inputs: [
       '#prompt-textarea',
@@ -18,6 +18,7 @@ export function sendGeneric(question) {
       'button[title*="发送"]',
       'button[title*="Send"]',
       'button[type="submit"]'
-    ]
+    ],
+    ...overrides
   })
 }
