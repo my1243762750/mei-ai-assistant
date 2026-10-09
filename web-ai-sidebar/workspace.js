@@ -279,6 +279,7 @@ form.addEventListener('submit', async event => {
   if (!question || sendButton.disabled) return
   sendButton.disabled = true
   chooseButton.disabled = true
+  let submitted = false
   await Promise.allSettled([...frames.values()].map(async entry => {
     if (entry.lastSentQuestion === question) {
       setStatus(entry, '此问题已发送，已跳过重复提交', 'success')
@@ -287,12 +288,14 @@ form.addEventListener('submit', async event => {
     setStatus(entry, '正在提交…')
     try {
       await sendToProvider(entry, question)
+      submitted = true
       entry.lastSentQuestion = question
       setStatus(entry, '已触发发送，请在下方确认回答', 'success')
     } catch (error) {
       setStatus(entry, error.message || '提交失败', 'error')
     }
   }))
+  if (submitted && input.value.trim() === question) input.value = ''
   sendButton.disabled = false
   chooseButton.disabled = false
 })
