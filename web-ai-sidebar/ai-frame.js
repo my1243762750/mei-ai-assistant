@@ -1,15 +1,12 @@
 import { sendToDoubao } from './src/doubao.js'
 import { sendToDeepseek } from './src/deepseek.js'
 import { sendGeneric } from './src/generic.js'
-import { sendViaArrowButton } from './src/arrow-button.js'
 
 if (window.top !== window) {
   const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
   const senders = {
     'www.doubao.com': sendToDoubao,
-    'chat.deepseek.com': sendToDeepseek,
-    'www.qianwen.com': sendViaArrowButton,
-    'yuanbao.tencent.com': sendViaArrowButton
+    'chat.deepseek.com': sendToDeepseek
   }
 
   window.addEventListener('message', async event => {

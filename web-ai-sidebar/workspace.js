@@ -143,6 +143,7 @@ function sendToProvider(entry, question) {
 function createCard(provider) {
   const section = document.createElement('section')
   section.className = 'provider'
+  section.dataset.provider = provider.id
   const header = document.createElement('header')
   const title = document.createElement('h2')
   title.textContent = provider.name

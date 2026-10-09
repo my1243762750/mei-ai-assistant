@@ -17,6 +17,7 @@ export function sendGeneric(question, overrides = {}) {
       'button[aria-label*="Send"]',
       'button[title*="发送"]',
       'button[title*="Send"]',
+      'a[aria-label*="发送"]',
       'button[type="submit"]'
     ],
     ...overrides

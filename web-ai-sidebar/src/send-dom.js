@@ -6,6 +6,9 @@ function visible(element) {
 
 function currentText(input) {
   if ('value' in input) return input.value
+  if (input.matches('[data-slate-editor="true"]')) {
+    return [...input.querySelectorAll('[data-slate-string]')].map(node => node.textContent).join('')
+  }
   const text = input.innerText
   const placeholder = input.getAttribute?.('data-placeholder') || input.getAttribute?.('aria-placeholder')
   return text.trim() === placeholder?.trim() ? '' : text
@@ -27,7 +30,6 @@ function fillInput(input, question) {
   } else {
     document.execCommand('insertText', false, question)
   }
-  if (currentText(input).trim() !== question) throw new Error('网页输入框未接受问题')
 }
 
 function findSendButton(input, selectors) {
@@ -37,7 +39,8 @@ function findSendButton(input, selectors) {
     return Math.abs(rect.bottom - inputRect.bottom) < 220 || input.closest('form')?.contains(element)
   }
   const explicit = selectors.flatMap(selector => [...document.querySelectorAll(selector)])
-    .filter(element => !element.disabled && visible(element) && nearInput(element))
+    .filter(element => !element.disabled && element.getAttribute('aria-disabled') !== 'true' &&
+      !String(element.className).includes('--disabled') && visible(element) && nearInput(element))
   if (explicit.length) {
     explicit.sort((a, b) => Math.abs(a.getBoundingClientRect().bottom - inputRect.bottom) - Math.abs(b.getBoundingClientRect().bottom - inputRect.bottom))
     return explicit[0]
