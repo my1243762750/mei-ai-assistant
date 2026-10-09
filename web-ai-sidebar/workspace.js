@@ -38,7 +38,12 @@ function watchFrame(entry) {
   clearTimeout(entry.loadTimeout)
   entry.loadTimeout = setTimeout(() => {
     if (frames.get(entry.provider.id) === entry && !entry.ready) {
-      setStatus(entry, '网页未就绪；可能受到登录或嵌入限制', 'error')
+      const message = entry.provider.id === 'gemini'
+        ? 'Gemini 未能嵌入；请先在原站登录后刷新，仍失败可能是登录或嵌入限制'
+        : entry.provider.id === 'cursor'
+          ? 'Cursor 未就绪；请先在原站登录并完成设置后刷新工作台'
+          : '网页未就绪；可能受到登录或嵌入限制'
+      setStatus(entry, message, 'error')
     }
   }, 15000)
 }
@@ -148,6 +153,19 @@ function createCard(provider) {
   const title = document.createElement('h2')
   title.textContent = provider.name
   const actions = document.createElement('div')
+  if (provider.id === 'qianwen') {
+    const width = document.createElement('input')
+    width.type = 'range'
+    width.min = '680'
+    width.max = '1400'
+    width.step = '40'
+    width.value = String(Math.max(680, Math.min(1400, Number(localStorage.getItem('qianwen-width')) || 980)))
+    width.setAttribute('aria-label', '调整千问卡片宽度')
+    section.style.setProperty('--qianwen-width', width.value + 'px')
+    width.addEventListener('input', () => section.style.setProperty('--qianwen-width', width.value + 'px'))
+    width.addEventListener('change', () => localStorage.setItem('qianwen-width', width.value))
+    actions.append(width)
+  }
   const link = document.createElement('a')
   link.href = provider.url
   link.target = '_blank'

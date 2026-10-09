@@ -6,7 +6,8 @@ export const providers = [
   { id: 'yuanbao', name: '元宝', url: 'https://yuanbao.tencent.com/', mode: 'auto' },
   { id: 'kimi', name: 'Kimi', url: 'https://www.kimi.com/', mode: 'auto' },
   { id: 'claude', name: 'Claude', url: 'https://claude.ai/', mode: 'auto' },
-  { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', mode: 'auto' }
+  { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', mode: 'auto' },
+  { id: 'cursor', name: 'Cursor', url: 'https://cursor.com/agents', mode: 'auto' }
 ]
 
 export async function prepareFrame(provider) {
