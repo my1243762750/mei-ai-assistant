@@ -78,7 +78,7 @@ export async function sendQuestion(question, selectors) {
   fillInput(input, question)
   await new Promise(resolve => setTimeout(resolve, 150))
   if (currentText(input).trim() !== question) throw new Error('网页输入框未保留问题')
-  const button = findSendButton(input, selectors.buttons)
+  const button = selectors.fallbackButton?.(input) || findSendButton(input, selectors.buttons)
   if (button) button.click()
   else {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }))
