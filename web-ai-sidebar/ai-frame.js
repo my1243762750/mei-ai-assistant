@@ -57,5 +57,17 @@ if (window.top !== window) {
       window.parent.postMessage({ type: 'mei-ai-attach-result', requestId, success: false }, extensionOrigin)
     }
   })
-  window.parent.postMessage({ type: 'mei-ai-ready' }, extensionOrigin)
+  let readyChecks = 0
+  const announceReady = () => {
+    const composer = [...document.querySelectorAll('textarea, [contenteditable="true"]')].find(element => {
+      const rect = element.getBoundingClientRect()
+      return !element.disabled && rect.width > 0 && rect.height > 0
+    })
+    if (composer) {
+      clearInterval(readyTimer)
+      window.parent.postMessage({ type: 'mei-ai-ready' }, extensionOrigin)
+    } else if (++readyChecks >= 40) clearInterval(readyTimer)
+  }
+  const readyTimer = setInterval(announceReady, 500)
+  announceReady()
 }

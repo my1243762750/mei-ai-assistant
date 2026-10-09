@@ -33,6 +33,16 @@ function setStatus(entry, message, state = '') {
   entry.status.dataset.state = state
 }
 
+function watchFrame(entry) {
+  entry.ready = false
+  clearTimeout(entry.loadTimeout)
+  entry.loadTimeout = setTimeout(() => {
+    if (frames.get(entry.provider.id) === entry && !entry.ready) {
+      setStatus(entry, '网页未就绪；可能受到登录或嵌入限制', 'error')
+    }
+  }, 15000)
+}
+
 function setPlatformMessage(message, state = 'error') {
   platformMessage.textContent = message
   platformMessage.dataset.state = message ? state : ''
@@ -104,6 +114,7 @@ window.addEventListener('message', event => {
   if (!entry) return
   if (event.data?.type === 'mei-ai-ready') {
     entry.ready = true
+    clearTimeout(entry.loadTimeout)
     setStatus(entry, '页面已就绪')
     return
   }
@@ -176,8 +187,8 @@ function createCard(provider) {
         setStatus(entry, '未获得站点权限，无法自动发送', 'error')
         return
       }
-      entry.ready = false
       await syncProviders()
+      watchFrame(entry)
       frame.src = provider.url
       setStatus(entry, '正在加载网页…')
     } catch (error) {
@@ -210,6 +221,7 @@ async function renderSelectedProviders() {
   const activeIds = new Set(active.map(provider => provider.id))
   for (const [id, entry] of frames) {
     if (!activeIds.has(id)) {
+      clearTimeout(entry.loadTimeout)
       entry.section.remove()
       frames.delete(id)
     }
@@ -220,6 +232,7 @@ async function renderSelectedProviders() {
       entry = createCard(provider)
       frames.set(provider.id, entry)
       setStatus(entry, domains.has(new URL(provider.url).hostname) ? '正在加载网页…' : '请授权站点后自动发送')
+      if (domains.has(new URL(provider.url).hostname)) watchFrame(entry)
       entry.frame.src = provider.url
     }
     if (entry.authorizeButton) {
