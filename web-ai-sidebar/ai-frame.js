@@ -6,7 +6,19 @@ if (window.top !== window) {
   const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
   const senders = {
     'www.doubao.com': sendToDoubao,
-    'chat.deepseek.com': sendToDeepseek
+    'chat.deepseek.com': sendToDeepseek,
+    'www.kimi.com': question => {
+      if (document.querySelector('.next-sidebar-history-list__login')) {
+        throw new Error('Kimi 尚未登录，请先在网页中登录')
+      }
+      return sendGeneric(question, { buttons: ['.send-button-container'] })
+    },
+    'yuanbao.tencent.com': question => {
+      if (document.querySelector('.ql-editor[data-placeholder="请登录后输入内容"]')) {
+        throw new Error('元宝尚未登录，请先在网页中登录')
+      }
+      return sendGeneric(question, { buttons: ['#yuanbao-send-btn'] })
+    }
   }
 
   window.addEventListener('message', async event => {
