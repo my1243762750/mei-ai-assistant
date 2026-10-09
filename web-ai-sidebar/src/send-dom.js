@@ -79,10 +79,7 @@ export async function sendQuestion(question, selectors) {
   await new Promise(resolve => setTimeout(resolve, 150))
   if (currentText(input).trim() !== question) throw new Error('网页输入框未保留问题')
   const button = selectors.fallbackButton?.(input) || findSendButton(input, selectors.buttons)
-  if (button) button.click()
-  else {
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }))
-    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }))
-  }
+  if (!button) throw new Error('已填入问题，但找不到发送按钮；请在网页中手动发送')
+  button.click()
   await waitForClear(input)
 }

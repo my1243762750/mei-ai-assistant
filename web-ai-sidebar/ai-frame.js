@@ -1,5 +1,6 @@
 import { sendToDoubao } from './src/doubao.js'
 import { sendToDeepseek } from './src/deepseek.js'
+import { sendGeneric } from './src/generic.js'
 
 if (window.top !== window) {
   const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
@@ -15,8 +16,7 @@ if (window.top !== window) {
       const { requestId, question } = event.data
       if (typeof requestId !== 'string' || typeof question !== 'string' || !question.trim()) return
       try {
-        const send = senders[location.hostname]
-        if (!send) throw new Error('当前网站没有发送适配器')
+        const send = senders[location.hostname] || sendGeneric
         await send(question.trim())
         window.parent.postMessage({ type: 'mei-ai-send-result', requestId, success: true }, extensionOrigin)
       } catch (error) {

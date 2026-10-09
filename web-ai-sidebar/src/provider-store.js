@@ -21,7 +21,7 @@ export function createCustomProvider(name, value, existing) {
   if (existing.some(provider => new URL(provider.url).hostname === hostname)) {
     throw new Error('这个网站已经在平台列表中')
   }
-  return { id: `custom-${crypto.randomUUID()}`, name: cleanName, url, mode: 'manual' }
+  return { id: `custom-${crypto.randomUUID()}`, name: cleanName, url, mode: 'auto' }
 }
 
 export async function loadProviderSettings() {
@@ -32,7 +32,7 @@ export async function loadProviderSettings() {
         typeof item.name === 'string' && item.name.length <= 40 &&
         normalizeProviderUrl(item.url) === item.url
     } catch { return false }
-  }).map(item => ({ id: item.id, name: item.name, url: item.url, mode: 'manual' })) : []
+  }).map(item => ({ id: item.id, name: item.name, url: item.url, mode: 'auto' })) : []
   const knownIds = new Set([...providers, ...customProviders].map(item => item.id))
   const savedIds = Array.isArray(stored.selectedProviderIds) ? stored.selectedProviderIds : defaults
   return {

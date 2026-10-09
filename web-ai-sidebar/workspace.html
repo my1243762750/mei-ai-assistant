@@ -12,14 +12,14 @@
       <button id="choose-platforms" class="secondary" type="button">选择平台</button>
       <form id="question-form">
         <label for="question">问题</label>
-        <textarea id="question" rows="2" placeholder="输入问题；手动平台可复制后粘贴" required></textarea>
-        <button id="send" type="submit">发送给自动平台</button>
+        <textarea id="question" rows="2" placeholder="输入问题；回车发送，Shift+Enter 换行" required></textarea>
+        <button id="send" type="submit">发送给所有平台</button>
       </form>
     </header>
     <main id="providers" aria-label="AI 网页"></main>
     <dialog id="platform-dialog" aria-labelledby="platform-title">
       <div class="dialog-heading"><h2 id="platform-title">选择平台</h2><button id="close-platforms" class="secondary" type="button">关闭</button></div>
-      <p>豆包、DeepSeek 支持一键发送；其他平台需在网页内手动发送。</p>
+      <p>选择平台后授权站点，即可尝试一键发送；网页改版时可复制问题手动发送。</p>
       <div id="platform-options"></div>
       <form id="add-platform">
         <h3>添加平台</h3>

@@ -1,4 +1,4 @@
-import { hostPattern, prepareFrame, prepareManualFrames, providers } from './src/providers.js'
+import { hostPattern, prepareFrames, providers } from './src/providers.js'
 import { createCustomProvider, loadProviderSettings, saveProviderSettings } from './src/provider-store.js'
 
 const container = document.getElementById('providers')
@@ -48,9 +48,17 @@ function renderOptions() {
     checkbox.type = 'checkbox'
     checkbox.checked = selectedIds.has(provider.id)
     checkbox.addEventListener('change', async () => {
-      if (checkbox.checked) selectedIds.add(provider.id)
-      else selectedIds.delete(provider.id)
       setPlatformMessage('')
+      if (checkbox.checked) {
+        selectedIds.add(provider.id)
+        try {
+          const granted = await chrome.permissions.request({ origins: [hostPattern(provider.url)] })
+          if (!granted) setPlatformMessage('请在平台卡片中授权，才能自动发送')
+        } catch (error) {
+          setPlatformMessage(error.message || '站点授权失败')
+        }
+      }
+      else selectedIds.delete(provider.id)
       try {
         await saveSettings()
         await syncProviders()
@@ -93,7 +101,7 @@ window.addEventListener('message', event => {
   const entry = [...frames.values()].find(item =>
     event.source === item.frame.contentWindow && event.origin === new URL(item.provider.url).origin
   )
-  if (!entry || entry.provider.mode !== 'auto') return
+  if (!entry) return
   if (event.data?.type === 'mei-ai-ready') {
     entry.ready = true
     setStatus(entry, '页面已就绪')
@@ -140,45 +148,44 @@ function createCard(provider) {
   frame.title = provider.name + ' 网页版'
   const entry = { provider, section, frame, status, ready: false, lastSentQuestion: '', authorizeButton: null }
 
-  if (provider.mode === 'manual') {
-    const copy = document.createElement('button')
-    copy.type = 'button'
-    copy.className = 'secondary'
-    copy.textContent = '复制问题'
-    copy.addEventListener('click', async () => {
-      const question = input.value.trim()
-      if (!question) {
-        input.focus()
-        setStatus(entry, '请先在顶部输入问题', 'error')
+  const copy = document.createElement('button')
+  copy.type = 'button'
+  copy.className = 'secondary'
+  copy.textContent = '复制问题'
+  copy.addEventListener('click', async () => {
+    const question = input.value.trim()
+    if (!question) {
+      input.focus()
+      setStatus(entry, '请先在顶部输入问题', 'error')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(question)
+      setStatus(entry, '问题已复制；请在网页中粘贴并发送', 'success')
+    } catch {
+      setStatus(entry, '复制失败，请手动复制顶部的问题', 'error')
+    }
+  })
+  const authorize = document.createElement('button')
+  authorize.type = 'button'
+  authorize.className = 'secondary'
+  authorize.addEventListener('click', async () => {
+    try {
+      const granted = await chrome.permissions.request({ origins: [hostPattern(provider.url)] })
+      if (!granted) {
+        setStatus(entry, '未获得站点权限，无法自动发送', 'error')
         return
       }
-      try {
-        await navigator.clipboard.writeText(question)
-        setStatus(entry, '问题已复制；请在网页中粘贴并发送', 'success')
-      } catch {
-        setStatus(entry, '复制失败，请手动复制顶部的问题', 'error')
-      }
-    })
-    const authorize = document.createElement('button')
-    authorize.type = 'button'
-    authorize.className = 'secondary'
-    authorize.addEventListener('click', async () => {
-      try {
-        const granted = await chrome.permissions.request({ origins: [hostPattern(provider.url)] })
-        if (!granted) {
-          setStatus(entry, '未获得站点权限；仍可尝试原站打开', 'error')
-          return
-        }
-        await syncProviders()
-        frame.src = provider.url
-        setStatus(entry, '已授权，请在网页内手动发送；若仍无法显示请使用原站')
-      } catch (error) {
-        setStatus(entry, error.message || '嵌入授权失败', 'error')
-      }
-    })
-    entry.authorizeButton = authorize
-    actions.append(copy, authorize)
-  }
+      entry.ready = false
+      await syncProviders()
+      frame.src = provider.url
+      setStatus(entry, '正在加载网页…')
+    } catch (error) {
+      setStatus(entry, error.message || '平台授权失败', 'error')
+    }
+  })
+  entry.authorizeButton = authorize
+  actions.append(copy, authorize)
   actions.append(link)
   header.append(title, actions)
   section.append(header, status, frame)
@@ -194,7 +201,7 @@ async function renderSelectedProviders() {
   const active = selectedProviders()
   let domains = new Set()
   try {
-    domains = await prepareManualFrames(active)
+    domains = await prepareFrames(active)
   } catch (error) {
     setPlatformMessage(error.message || '站点嵌入准备失败')
   }
@@ -212,18 +219,16 @@ async function renderSelectedProviders() {
     if (!entry) {
       entry = createCard(provider)
       frames.set(provider.id, entry)
-      if (provider.mode === 'auto') {
-        setStatus(entry, '正在加载网页…')
-        prepareFrame(provider).then(() => {
-          if (frames.get(provider.id) === entry) entry.frame.src = provider.url
-        }).catch(() => setStatus(entry, '嵌入准备失败，请检查扩展权限', 'error'))
-      } else {
-        setStatus(entry, '手动平台：复制问题后在网页发送；空白时可授权嵌入')
-        entry.frame.src = provider.url
-      }
+      setStatus(entry, domains.has(new URL(provider.url).hostname) ? '正在加载网页…' : '请授权站点后自动发送')
+      entry.frame.src = provider.url
     }
     if (entry.authorizeButton) {
-      entry.authorizeButton.textContent = grantedDomains.has(new URL(provider.url).hostname) ? '刷新网页' : '授权嵌入'
+      const granted = grantedDomains.has(new URL(provider.url).hostname)
+      entry.authorizeButton.textContent = granted ? '刷新网页' : '授权自动发送'
+      if (!granted) {
+        entry.ready = false
+        setStatus(entry, '请授权站点后自动发送')
+      }
     }
     container.append(entry.section)
   }
@@ -236,7 +241,7 @@ async function renderSelectedProviders() {
     container.querySelector('.empty')?.remove()
   }
   chooseButton.textContent = '选择平台 (' + active.length + ')'
-  sendButton.disabled = !active.some(provider => provider.mode === 'auto')
+  sendButton.disabled = !active.length
 }
 
 chooseButton.addEventListener('click', () => dialog.showModal())
@@ -251,14 +256,21 @@ addForm.addEventListener('submit', async event => {
     )
     customProviders.push(provider)
     selectedIds.add(provider.id)
+    const granted = await chrome.permissions.request({ origins: [hostPattern(provider.url)] }).catch(() => false)
     await saveSettings()
     await syncProviders()
     renderOptions()
     addForm.reset()
-    setPlatformMessage('已添加；若网页拒绝显示，请点卡片中的“授权嵌入”', 'success')
+    setPlatformMessage(granted ? '已添加，可在顶部一键发送' : '已添加；请在平台卡片中授权后自动发送', granted ? 'success' : 'error')
   } catch (error) {
     setPlatformMessage(error.message || '添加平台失败')
   }
+})
+
+input.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  if (!sendButton.disabled) form.requestSubmit()
 })
 
 form.addEventListener('submit', async event => {
@@ -267,7 +279,7 @@ form.addEventListener('submit', async event => {
   if (!question || sendButton.disabled) return
   sendButton.disabled = true
   chooseButton.disabled = true
-  await Promise.allSettled([...frames.values()].filter(entry => entry.provider.mode === 'auto').map(async entry => {
+  await Promise.allSettled([...frames.values()].map(async entry => {
     if (entry.lastSentQuestion === question) {
       setStatus(entry, '此问题已发送，已跳过重复提交', 'success')
       return
