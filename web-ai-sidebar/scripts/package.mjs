@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync, zipSync } from 'fflate'
@@ -18,7 +18,9 @@ const files = [
   'ai-frame.js',
   'icons/icon16.png',
   'icons/icon48.png',
-  'icons/icon128.png'
+  'icons/icon128.png',
+  ...readdirSync(join(root, 'icons/providers')).filter(name => /\.(svg|png|ico)$/.test(name) || name === 'LICENSE')
+    .map(name => `icons/providers/${name}`)
 ]
 
 rmSync(zipPath, { force: true })

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -13,7 +13,9 @@ const assets = [
   'workspace.css',
   'icons/icon16.png',
   'icons/icon48.png',
-  'icons/icon128.png'
+  'icons/icon128.png',
+  ...readdirSync(join(root, 'icons/providers')).filter(name => /\.(svg|png|ico)$/.test(name) || name === 'LICENSE')
+    .map(name => `icons/providers/${name}`)
 ]
 const scripts = ['background.js', 'sidepanel.js', 'workspace.js', 'ai-frame.js']
 

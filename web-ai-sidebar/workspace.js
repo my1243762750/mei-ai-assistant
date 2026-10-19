@@ -1,12 +1,22 @@
 import { hostPattern, prepareFrames, providers } from './src/providers.js'
 import { createCustomProvider, loadProviderSettings, saveProviderSettings } from './src/provider-store.js'
+import { icon, iconButton } from './src/ui-icons.js'
+import { providerLogo } from './src/provider-logos.js'
+import { setupWorkspaceTools } from './src/workspace-tools.js'
+import { resolveQuestion } from './src/workspace-store.js'
+import { closeOnBackdrop } from './src/dialog.js'
 
 const container = document.getElementById('providers')
 const form = document.getElementById('question-form')
 const input = document.getElementById('question')
 const sendButton = document.getElementById('send')
 const chooseButton = document.getElementById('choose-platforms')
+const attachButton = document.getElementById('attach-files')
+const fileInput = document.getElementById('file-input')
+const attachmentList = document.getElementById('attachment-list')
+const composerStatus = document.getElementById('composer-status')
 const dialog = document.getElementById('platform-dialog')
+closeOnBackdrop(dialog)
 const options = document.getElementById('platform-options')
 const platformMessage = document.getElementById('platform-message')
 const addForm = document.getElementById('add-platform')
@@ -17,9 +27,49 @@ let selectedIds = new Set(['doubao', 'deepseek'])
 let grantedDomains = new Set()
 let saveQueue = Promise.resolve()
 let syncQueue = Promise.resolve()
+let attachments = []
+let cancelBatch = false
+let retryKey = ''
+const previewUrls = new Map()
 
 const allProviders = () => [...providers, ...customProviders]
-const selectedProviders = () => allProviders().filter(provider => selectedIds.has(provider.id))
+const selectedProviders = () => tools.order(allProviders().filter(provider => selectedIds.has(provider.id)))
+function resizeQuestion() {
+  input.style.height = 'auto'
+  input.style.height = Math.max(46, Math.min(130, input.scrollHeight)) + 'px'
+}
+input.addEventListener('input', resizeQuestion)
+
+const tools = setupWorkspaceTools({
+  container, input, frames, request: requestFrame, status: setComposerStatus,
+  providers: allProviders, active: selectedProviders,
+  submit: () => form.requestSubmit(),
+  cancelSubmission: () => { cancelBatch = true },
+  clearAttachments: () => { attachments = []; renderAttachments() },
+  select: async ids => { selectedIds = new Set(ids); await saveSettings(); await syncProviders(); renderOptions() },
+  navigate: (entry, url) => { watchFrame(entry); entry.conversationUrl = url; entry.lastSentKey = ''; entry.lastAttachmentKey = ''; entry.frame.src = url; setStatus(entry, '正在加载网页…') },
+  newChats: () => {
+    for (const entry of frames.values()) {
+      watchFrame(entry)
+      entry.lastSentKey = ''
+      entry.lastAttachmentKey = ''
+      entry.conversationUrl = entry.provider.url
+      entry.frame.src = entry.provider.url
+      setStatus(entry, '正在打开新对话…')
+    }
+    input.value = ''
+    retryKey = ''
+    attachments = []
+    renderAttachments()
+    tools.saveDraft()
+    resizeQuestion()
+  }
+})
+
+iconButton(sendButton, 'send', '发送问题')
+iconButton(attachButton, 'paperclip', '添加附件')
+iconButton(document.getElementById('close-platforms'), 'close', '关闭')
+iconButton(document.getElementById('add-platform-button'), 'plus', '添加平台')
 
 function saveSettings() {
   const custom = [...customProviders]
@@ -31,6 +81,40 @@ function saveSettings() {
 function setStatus(entry, message, state = '') {
   entry.status.textContent = message
   entry.status.dataset.state = state
+}
+
+function setComposerStatus(message) {
+  composerStatus.textContent = message
+  composerStatus.hidden = !message
+}
+
+function renderAttachments() {
+  for (const [file, url] of previewUrls) if (!attachments.includes(file)) { URL.revokeObjectURL(url); previewUrls.delete(file) }
+  attachmentList.replaceChildren()
+  attachmentList.hidden = !attachments.length
+  for (const file of attachments) {
+    const chip = document.createElement('div')
+    chip.className = 'attachment-chip'
+    if (file.type.startsWith('image/')) {
+      if (!previewUrls.has(file)) previewUrls.set(file, URL.createObjectURL(file))
+      const image = document.createElement('img')
+      image.src = previewUrls.get(file)
+      image.alt = file.name
+      chip.append(image)
+    }
+    const name = document.createElement('span')
+    name.textContent = file.name
+    name.title = file.name
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    iconButton(remove, 'close', '移除 ' + file.name)
+    remove.addEventListener('click', () => {
+      attachments = attachments.filter(item => item !== file)
+      renderAttachments()
+    })
+    chip.append(name, remove)
+    attachmentList.append(chip)
+  }
 }
 
 function watchFrame(entry) {
@@ -83,17 +167,16 @@ function renderOptions() {
     })
     const name = document.createElement('span')
     name.textContent = provider.name
-    label.append(checkbox, name)
+    label.append(checkbox, providerLogo(provider), name)
     row.append(label)
     const mode = document.createElement('small')
-    mode.textContent = provider.mode === 'auto' ? '自动' : '手动'
+    mode.textContent = provider.experimental ? '待实测' : provider.mode === 'auto' ? '自动' : '手动'
     row.append(mode)
     if (provider.id.startsWith('custom-')) {
       const remove = document.createElement('button')
       remove.type = 'button'
       remove.className = 'secondary'
-      remove.textContent = '删除'
-      remove.setAttribute('aria-label', '删除 ' + provider.name)
+      iconButton(remove, 'trash', '删除 ' + provider.name)
       remove.addEventListener('click', async () => {
         selectedIds.delete(provider.id)
         customProviders = customProviders.filter(item => item.id !== provider.id)
@@ -123,26 +206,34 @@ window.addEventListener('message', event => {
     setStatus(entry, '页面已就绪')
     return
   }
-  if (event.data?.type !== 'mei-ai-send-result') return
+  if (typeof event.data?.type !== 'string' || !event.data.type.endsWith('-result')) return
   const request = pending.get(event.data.requestId)
-  if (!request || request.entry !== entry) return
+  if (!request || request.entry !== entry || request.resultType !== event.data.type) return
   clearTimeout(request.timeout)
   pending.delete(event.data.requestId)
-  if (event.data.success) request.resolve()
+  if (event.data.success) request.resolve(event.data)
   else request.reject(new Error(event.data.error || '网页未能提交问题'))
 })
 
-function sendToProvider(entry, question) {
+function requestFrame(entry, type, payload) {
   if (!entry.ready) return Promise.reject(new Error('网页尚未就绪，请确认已登录并刷新工作台'))
   const requestId = crypto.randomUUID()
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       pending.delete(requestId)
-      reject(new Error('未收到网页确认，请检查该站点中的问题是否已发送'))
-    }, 10000)
-    pending.set(requestId, { entry, resolve, reject, timeout })
-    entry.frame.contentWindow.postMessage({ type: 'mei-ai-send', requestId, question }, new URL(entry.provider.url).origin)
+      reject(new Error(type === 'mei-ai-send' ? '未收到网页确认，请检查该站点中的问题是否已发送' : '网页未确认接收附件'))
+    }, type === 'mei-ai-send' ? 25000 : 10000)
+    pending.set(requestId, { entry, resolve, reject, timeout, resultType: type + '-result' })
+    entry.frame.contentWindow.postMessage({ type, requestId, ...payload }, new URL(entry.provider.url).origin)
   })
+}
+
+function sendToProvider(entry, question) {
+  return requestFrame(entry, 'mei-ai-send', { question })
+}
+
+function attachToProvider(entry, files) {
+  return requestFrame(entry, 'mei-ai-attach-files', { files })
 }
 
 function createCard(provider) {
@@ -151,37 +242,39 @@ function createCard(provider) {
   section.dataset.provider = provider.id
   const header = document.createElement('header')
   const title = document.createElement('h2')
-  title.textContent = provider.name
+  title.append(providerLogo(provider), provider.name)
   const actions = document.createElement('div')
   if (provider.id === 'qianwen') {
     const width = document.createElement('input')
     width.type = 'range'
-    width.min = '680'
+    width.min = '460'
     width.max = '1400'
-    width.step = '40'
-    width.value = String(Math.max(680, Math.min(1400, Number(localStorage.getItem('qianwen-width')) || 980)))
+    width.step = '20'
+    width.value = width.min
     width.setAttribute('aria-label', '调整千问卡片宽度')
     section.style.setProperty('--qianwen-width', width.value + 'px')
-    width.addEventListener('input', () => section.style.setProperty('--qianwen-width', width.value + 'px'))
-    width.addEventListener('change', () => localStorage.setItem('qianwen-width', width.value))
+    width.addEventListener('change', () => {
+      section.style.setProperty('--qianwen-width', width.value + 'px')
+    })
     actions.append(width)
   }
   const link = document.createElement('a')
   link.href = provider.url
   link.target = '_blank'
   link.rel = 'noopener noreferrer'
-  link.textContent = '原站打开'
+  link.className = 'icon-control'
+  iconButton(link, 'external', '在原站打开 ' + provider.name)
   const status = document.createElement('p')
   status.className = 'status'
   status.setAttribute('role', 'status')
   const frame = document.createElement('iframe')
   frame.title = provider.name + ' 网页版'
-  const entry = { provider, section, frame, status, ready: false, lastSentQuestion: '', authorizeButton: null }
+  const entry = { provider, section, frame, status, ready: false, lastSentKey: '', authorizeButton: null }
 
   const copy = document.createElement('button')
   copy.type = 'button'
   copy.className = 'secondary'
-  copy.textContent = '复制问题'
+  iconButton(copy, 'copy', '复制问题')
   copy.addEventListener('click', async () => {
     const question = input.value.trim()
     if (!question) {
@@ -208,6 +301,8 @@ function createCard(provider) {
       }
       await syncProviders()
       watchFrame(entry)
+      entry.lastSentKey = ''
+      entry.lastAttachmentKey = ''
       frame.src = provider.url
       setStatus(entry, '正在加载网页…')
     } catch (error) {
@@ -217,6 +312,7 @@ function createCard(provider) {
   entry.authorizeButton = authorize
   actions.append(copy, authorize)
   actions.append(link)
+  tools.decorate(entry, actions)
   header.append(title, actions)
   section.append(header, status, frame)
   return entry
@@ -256,13 +352,14 @@ async function renderSelectedProviders() {
     }
     if (entry.authorizeButton) {
       const granted = grantedDomains.has(new URL(provider.url).hostname)
-      entry.authorizeButton.textContent = granted ? '刷新网页' : '授权自动发送'
+      iconButton(entry.authorizeButton, granted ? 'refresh' : 'shield', granted ? '刷新网页' : '授权自动发送')
       if (!granted) {
         entry.ready = false
         setStatus(entry, '请授权站点后自动发送')
       }
     }
-    container.append(entry.section)
+    entry.section.style.order = String(active.indexOf(provider))
+    if (entry.section.parentElement !== container) container.append(entry.section)
   }
   if (!active.length) {
     const empty = document.createElement('p')
@@ -272,11 +369,46 @@ async function renderSelectedProviders() {
   } else {
     container.querySelector('.empty')?.remove()
   }
-  chooseButton.textContent = '选择平台 (' + active.length + ')'
+  const count = document.createElement('span')
+  count.className = 'platform-count'
+  count.textContent = active.length
+  chooseButton.replaceChildren(icon('grid'), count)
+  chooseButton.setAttribute('aria-label', '选择平台，当前 ' + active.length + ' 个')
+  chooseButton.title = '选择平台，当前 ' + active.length + ' 个'
   sendButton.disabled = !active.length
+  tools.refresh()
 }
 
 chooseButton.addEventListener('click', () => dialog.showModal())
+attachButton.addEventListener('click', () => fileInput.click())
+function addAttachments(incoming) {
+  const unique = incoming.filter(file => !attachments.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified))
+  if ([...attachments, ...unique].reduce((size, file) => size + file.size, 0) > 20 * 1024 * 1024) {
+    setComposerStatus('附件总大小不能超过 20 MB')
+    return
+  }
+  attachments.push(...unique)
+  setComposerStatus('')
+  renderAttachments()
+}
+fileInput.addEventListener('change', () => { addAttachments([...fileInput.files]); fileInput.value = '' })
+form.addEventListener('paste', event => {
+  const files = [...(event.clipboardData?.files || [])]
+  if (!files.length || attachButton.disabled) return
+  event.preventDefault()
+  addAttachments(files)
+})
+form.addEventListener('dragover', event => {
+  if (![...(event.dataTransfer?.types || [])].includes('Files')) return
+  event.preventDefault()
+  if (!attachButton.disabled) form.classList.add('drag-over')
+})
+form.addEventListener('dragleave', event => { if (!form.contains(event.relatedTarget)) form.classList.remove('drag-over') })
+form.addEventListener('drop', event => {
+  event.preventDefault()
+  form.classList.remove('drag-over')
+  if (!attachButton.disabled) addAttachments([...(event.dataTransfer?.files || [])])
+})
 document.getElementById('close-platforms').addEventListener('click', () => dialog.close())
 addForm.addEventListener('submit', async event => {
   event.preventDefault()
@@ -307,29 +439,83 @@ input.addEventListener('keydown', event => {
 
 form.addEventListener('submit', async event => {
   event.preventDefault()
-  const question = input.value.trim()
-  if (!question || sendButton.disabled) return
+  const originalQuestion = input.value.trim()
+  if (!originalQuestion || sendButton.disabled) return
+  let resolved
+  try { resolved = resolveQuestion(originalQuestion, selectedProviders(), tools.target.value) }
+  catch (error) { setComposerStatus(error.message); return }
+  const { question, ids } = resolved
+  const targets = [...frames.values()].filter(entry => ids.includes(entry.provider.id))
+  if (!question || !targets.length) return setComposerStatus('请先选择发送目标')
+  setComposerStatus('')
+  tools.setBusy(true)
+  cancelBatch = false
   sendButton.disabled = true
   chooseButton.disabled = true
-  let submitted = false
-  await Promise.allSettled([...frames.values()].map(async entry => {
-    if (entry.lastSentQuestion === question) {
+  attachButton.disabled = true
+  const selectedAttachments = [...attachments]
+  let files
+  try {
+    files = await Promise.all(selectedAttachments.map(async file => ({
+      name: file.name,
+      type: file.type,
+      lastModified: file.lastModified,
+      bytes: await file.arrayBuffer()
+    })))
+  } catch {
+    setComposerStatus('读取附件失败，请重新选择')
+    sendButton.disabled = false
+    chooseButton.disabled = false
+    attachButton.disabled = false
+    tools.setBusy(false)
+    return
+  }
+  const sendKey = JSON.stringify([question, selectedAttachments.map(file => [file.name, file.size, file.lastModified])])
+  let submitted = 0
+  let skipped = 0
+  let failed = 0
+  const taskKey = JSON.stringify([sendKey, ids.slice().sort()])
+  if (retryKey !== taskKey) {
+    for (const entry of targets) { entry.lastSentKey = ''; entry.lastAttachmentKey = '' }
+    await tools.record(question, targets, selectedAttachments)
+  }
+  await Promise.allSettled(targets.map(async entry => {
+    if (entry.lastSentKey === sendKey) {
       setStatus(entry, '此问题已发送，已跳过重复提交', 'success')
+      skipped++
       return
     }
     setStatus(entry, '正在提交…')
     try {
+      if (cancelBatch) throw new Error('本轮提交已取消')
+      if (files.length && entry.lastAttachmentKey !== sendKey) {
+        await attachToProvider(entry, files)
+        entry.lastAttachmentKey = sendKey
+        await new Promise(resolve => setTimeout(resolve, 800))
+      }
+      if (cancelBatch) throw new Error('本轮提交已取消；附件可能已加入网页')
       await sendToProvider(entry, question)
-      submitted = true
-      entry.lastSentQuestion = question
-      setStatus(entry, '已触发发送，请在下方确认回答', 'success')
+      submitted++
+      entry.lastSentKey = sendKey
+      setStatus(entry, files.length ? '已交给网页附件和问题，请在下方确认上传及回答' : '已触发发送，请在下方确认回答', 'success')
     } catch (error) {
+      failed++
       setStatus(entry, error.message || '提交失败', 'error')
     }
   }))
-  if (submitted && input.value.trim() === question) input.value = ''
+  retryKey = failed ? taskKey : ''
+  if (!failed) for (const entry of targets) { entry.lastSentKey = ''; entry.lastAttachmentKey = '' }
+  if ((submitted || skipped) && !failed && input.value.trim() === originalQuestion) {
+    input.value = ''
+    attachments = []
+    renderAttachments()
+  } else if (failed) setComposerStatus('部分平台未发送成功，问题和附件已保留，可重试')
   sendButton.disabled = false
   chooseButton.disabled = false
+  attachButton.disabled = false
+  tools.setBusy(false)
+  tools.saveDraft()
+  resizeQuestion()
 })
 
 async function initialize() {
@@ -340,6 +526,8 @@ async function initialize() {
   } catch (error) {
     setPlatformMessage(error.message || '读取平台设置失败，已使用默认平台')
   }
+  await tools.initialize()
+  resizeQuestion()
   renderOptions()
   await syncProviders()
 }

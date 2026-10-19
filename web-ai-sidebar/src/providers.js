@@ -7,26 +7,46 @@ export const providers = [
   { id: 'kimi', name: 'Kimi', url: 'https://www.kimi.com/', mode: 'auto' },
   { id: 'claude', name: 'Claude', url: 'https://claude.ai/', mode: 'auto' },
   { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', mode: 'auto' },
-  { id: 'cursor', name: 'Cursor', url: 'https://cursor.com/agents', mode: 'auto' }
+  { id: 'grok', name: 'Grok', url: 'https://grok.com/', mode: 'auto', experimental: true },
+  { id: 'zhipu', name: '智谱清言', url: 'https://chatglm.cn/', mode: 'auto', experimental: true }
 ]
 
 export async function prepareFrame(provider) {
-  if (provider.id !== 'deepseek') return
+  if (provider.id === 'doubao') return
+  const domain = new URL(provider.url).hostname
+  const previous = await chrome.declarativeNetRequest.getDynamicRules()
+  const domains = [...new Set([...(previous.find(rule => rule.id === 1)?.condition.requestDomains || []), domain])]
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: [1],
     addRules: [{
       id: 1,
       action: {
         type: 'modifyHeaders',
-        responseHeaders: [{ header: 'content-security-policy', operation: 'remove' }]
+        responseHeaders: [
+          { header: 'content-security-policy', operation: 'remove' },
+          { header: 'x-frame-options', operation: 'remove' }
+        ]
       },
       condition: {
-        requestDomains: ['chat.deepseek.com'],
+        requestDomains: domains,
         initiatorDomains: [chrome.runtime.id],
         resourceTypes: ['sub_frame']
       }
     }]
   })
+  if (provider.id === 'deepseek') return
+  const scriptId = 'mei-ai-sidepanel-frame'
+  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [scriptId] })
+  const matches = [...new Set([...(existing[0]?.matches || []), hostPattern(provider.url)])]
+  if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: [scriptId] })
+  await chrome.scripting.registerContentScripts([{
+    id: scriptId,
+    matches,
+    js: ['ai-frame.js'],
+    allFrames: true,
+    persistAcrossSessions: false,
+    runAt: 'document_idle'
+  }])
 }
 
 export function hostPattern(url) {

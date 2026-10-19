@@ -8,24 +8,31 @@
   </head>
   <body>
     <header class="toolbar">
-      <div class="brand"><img src="icons/icon48.png" alt="" /><div><strong>多 AI 工作台</strong><span>一个问题，分别交给多个 AI</span></div></div>
-      <button id="choose-platforms" class="secondary" type="button">选择平台</button>
-      <form id="question-form">
-        <label for="question">问题</label>
-        <textarea id="question" rows="2" placeholder="输入问题；回车发送，Shift+Enter 换行" required></textarea>
-        <button id="send" type="submit">发送给所有平台</button>
+      <div class="brand"><img src="icons/icon48.png" alt="" /><div><strong>多 AI 工作台</strong><span>一个问题，多种回答</span></div></div>
+      <form id="question-form" class="composer">
+        <label for="question" class="sr-only">输入问题</label>
+        <textarea id="question" rows="2" placeholder="向选中的 AI 提问…" required></textarea>
+        <div id="attachment-list" class="attachment-list" hidden></div>
+        <div class="composer-footer">
+          <button id="choose-platforms" class="secondary platform-control" type="button" aria-label="选择平台"></button>
+          <button id="attach-files" class="secondary icon-control" type="button" aria-label="添加附件"></button>
+          <input id="file-input" type="file" multiple hidden />
+          <span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
+          <button id="send" class="icon-control send-control" type="submit" aria-label="发送给所有平台"></button>
+        </div>
+        <p id="composer-status" role="status" hidden></p>
       </form>
     </header>
     <main id="providers" aria-label="AI 网页"></main>
     <dialog id="platform-dialog" aria-labelledby="platform-title">
-      <div class="dialog-heading"><h2 id="platform-title">选择平台</h2><button id="close-platforms" class="secondary" type="button">关闭</button></div>
+      <div class="dialog-heading"><h2 id="platform-title">选择平台</h2><button id="close-platforms" class="secondary icon-control" type="button" aria-label="关闭"></button></div>
       <p>选择平台后授权站点，即可尝试一键发送；网页改版时可复制问题手动发送。</p>
       <div id="platform-options"></div>
       <form id="add-platform">
         <h3>添加平台</h3>
         <input id="platform-name" type="text" maxlength="40" placeholder="平台名称" aria-label="平台名称" required />
         <input id="platform-url" type="url" placeholder="https://example.com/" aria-label="平台网址" required />
-        <button type="submit">添加</button>
+        <button id="add-platform-button" class="icon-control" type="submit" aria-label="添加平台"></button>
       </form>
       <p id="platform-message" role="status"></p>
     </dialog>

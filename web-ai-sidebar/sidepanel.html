@@ -3,24 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>网页 AI 侧边栏</title>
+    <title>多 AI 工作台</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <header>
-      <nav aria-label="选择网站">
-        <button type="button" data-site="doubao" aria-pressed="true">豆包</button>
-        <button type="button" data-site="deepseek" aria-pressed="false">DeepSeek</button>
-      </nav>
-      <label class="page-toggle"><input id="include-page" type="checkbox" />引用当前页</label>
-      <a href="workspace.html" target="_blank" rel="noopener noreferrer">多 AI 工作台</a>
-      <a id="open-site" href="https://www.doubao.com/chat/" target="_blank" rel="noopener noreferrer">新标签打开</a>
-    </header>
+    <div class="panel-tools">
+      <img class="app-mark" src="icons/icon48.png" alt="" />
+      <button id="site-picker" class="site-picker" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="site-menu"></button>
+      <label class="page-toggle" title="引用当前页"><input id="include-page" type="checkbox" /><span id="page-icon"></span><span class="sr-only">引用当前页</span></label>
+      <a id="workspace-link" class="icon-action" href="workspace.html" target="_blank" rel="noopener noreferrer"></a>
+      <a id="open-site" class="icon-action" href="https://www.doubao.com/chat/" target="_blank" rel="noopener noreferrer"></a>
+    </div>
+    <div id="site-menu-backdrop" class="site-menu-backdrop" hidden></div>
+    <div id="site-menu" class="site-menu" hidden>
+      <div class="menu-heading">切换平台</div>
+      <nav id="site-list" aria-label="选择 AI 平台"></nav>
+      <a id="manage-platforms" href="workspace.html" target="_blank" rel="noopener noreferrer"></a>
+    </div>
     <p id="context-status" role="status" hidden></p>
     <main>
-      <iframe id="doubao" title="豆包网页版" src="https://www.doubao.com/chat/"></iframe>
-      <iframe id="deepseek" title="DeepSeek 网页版" data-src="https://chat.deepseek.com/" hidden></iframe>
-      <p id="error" hidden>DeepSeek 嵌入失败，请检查扩展的站点权限。</p>
+      <iframe id="site-frame" title="豆包网页版" src="https://www.doubao.com/chat/"></iframe>
+      <div id="error" role="alert" hidden></div>
     </main>
     <script src="sidepanel.js"></script>
   </body>

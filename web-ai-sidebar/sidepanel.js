@@ -1,32 +1,146 @@
-import { prepareFrame, providers } from './src/providers.js'
+import { prepareFrame, providers, hostPattern } from './src/providers.js'
+import { loadProviderSettings } from './src/provider-store.js'
+import { icon, iconButton } from './src/ui-icons.js'
+import { providerLogo } from './src/provider-logos.js'
 
-const sites = Object.fromEntries(providers.map(provider => [provider.id, provider]))
+const picker = document.getElementById('site-picker')
+const menu = document.getElementById('site-menu')
+const menuBackdrop = document.getElementById('site-menu-backdrop')
+const list = document.getElementById('site-list')
+const main = document.querySelector('main')
+const errorBox = document.getElementById('error')
+const openSite = document.getElementById('open-site')
+const siteFrames = new Map([['doubao', document.getElementById('site-frame')]])
+let allSites = providers
+let currentSite = providers[0]
+let switchId = 0
+let prepareQueue = Promise.resolve()
+iconButton(document.getElementById('workspace-link'), 'grid', '打开多 AI 工作台')
+iconButton(openSite, 'external', '在新标签打开当前平台')
+document.getElementById('page-icon').append(icon('quote'))
+iconButton(document.getElementById('manage-platforms'), 'settings', '管理平台')
 
-document.querySelectorAll('nav button').forEach(button => {
-  button.addEventListener('click', async () => {
-    const selected = button.dataset.site
-    document.querySelectorAll('nav button').forEach(item => {
-      item.setAttribute('aria-pressed', String(item === button))
-    })
-    document.querySelectorAll('iframe').forEach(frame => {
-      frame.hidden = frame.id !== selected
-    })
-    document.getElementById('open-site').href = sites[selected].url
-    const error = document.getElementById('error')
-    error.hidden = true
-    document.getElementById('include-page').checked = false
-    document.getElementById('context-status').hidden = true
-    if (selected !== 'deepseek') return
-
+let openingWorkspace = false
+for (const link of [document.getElementById('workspace-link'), document.getElementById('manage-platforms')]) {
+  link.addEventListener('click', async event => {
+    event.preventDefault()
+    if (openingWorkspace) return
+    openingWorkspace = true
     try {
-      await prepareFrame(sites[selected])
-      const frame = document.getElementById('deepseek')
-      if (!frame.hasAttribute('src')) frame.src = frame.dataset.src
+      const current = await chrome.windows.getCurrent()
+      const result = await chrome.runtime.sendMessage({ type: 'mei-ai-open-workspace', windowId: current.id })
+      if (!result?.ok) throw new Error('打开失败')
     } catch {
-      document.getElementById('deepseek').hidden = true
-      error.hidden = false
+      openingWorkspace = false
+      showError('打开工作台失败，请重新点击入口')
     }
   })
+}
+
+function renderPicker() {
+  const name = document.createElement('span')
+  name.className = 'picker-name'
+  name.textContent = currentSite.name
+  picker.replaceChildren(providerLogo(currentSite), name, icon('chevron'))
+  picker.setAttribute('aria-label', '切换平台，当前为 ' + currentSite.name)
+  openSite.href = currentSite.url
+  list.replaceChildren()
+  for (const provider of allSites) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('aria-current', String(provider.id === currentSite.id))
+    const label = document.createElement('span')
+    label.textContent = provider.name
+    button.append(providerLogo(provider), label)
+    button.addEventListener('click', () => selectSite(provider, true))
+    list.append(button)
+  }
+}
+
+function showError(message) {
+  const title = document.createElement('strong')
+  title.textContent = currentSite.name + ' 暂时无法显示'
+  const detail = document.createElement('span')
+  detail.textContent = message
+  errorBox.replaceChildren(icon('panels'), title, detail)
+  errorBox.hidden = false
+}
+
+function closeMenu() {
+  menu.hidden = true
+  menuBackdrop.hidden = true
+  picker.setAttribute('aria-expanded', 'false')
+}
+
+async function selectSite(provider, requestPermission = false) {
+  const sequence = ++switchId
+  currentSite = provider
+  closeMenu()
+  renderPicker()
+  errorBox.hidden = true
+  pageToggle.checked = false
+  contextStatus.hidden = true
+  for (const frame of siteFrames.values()) frame.hidden = true
+  try {
+    if (provider.id !== 'doubao') {
+      const origin = hostPattern(provider.url)
+      const granted = requestPermission
+        ? await chrome.permissions.request({ origins: [origin] })
+        : await chrome.permissions.contains({ origins: [origin] })
+      if (sequence !== switchId) return
+      if (!granted) throw new Error('请授权此网站后重试')
+      prepareQueue = prepareQueue.catch(() => {}).then(() => prepareFrame(provider))
+      await prepareQueue
+    }
+    if (sequence !== switchId) return
+    let frame = siteFrames.get(provider.id)
+    if (!frame) {
+      frame = document.createElement('iframe')
+      frame.id = 'frame-' + provider.id
+      frame.title = provider.name + ' 网页版'
+      frame.src = provider.url
+      siteFrames.set(provider.id, frame)
+      main.insertBefore(frame, errorBox)
+    }
+    frame.hidden = false
+    await chrome.storage.local.set({ sidepanelProviderId: provider.id })
+  } catch (error) {
+    if (sequence === switchId) showError(error.message || '请检查站点权限')
+  }
+}
+
+picker.addEventListener('click', () => {
+  menu.hidden = !menu.hidden
+  menuBackdrop.hidden = menu.hidden
+  picker.setAttribute('aria-expanded', String(!menu.hidden))
+})
+menuBackdrop.addEventListener('click', closeMenu)
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeMenu()
+})
+document.addEventListener('click', event => {
+  if (!menu.hidden && !menu.contains(event.target) && !picker.contains(event.target)) closeMenu()
+})
+
+async function initializeSites() {
+  const [settings, stored] = await Promise.all([
+    loadProviderSettings(),
+    chrome.storage.local.get({ sidepanelProviderId: 'doubao' })
+  ])
+  allSites = [...providers, ...settings.customProviders]
+  renderPicker()
+  const selected = allSites.find(provider => provider.id === stored.sidepanelProviderId)
+  if (selected && selected.id !== 'doubao') await selectSite(selected)
+}
+
+initializeSites().catch(() => renderPicker())
+
+chrome.storage.onChanged.addListener(async changes => {
+  if (!changes.customProviders) return
+  const settings = await loadProviderSettings()
+  allSites = [...providers, ...settings.customProviders]
+  if (!allSites.some(provider => provider.id === currentSite.id)) await selectSite(providers[0])
+  else renderPicker()
 })
 
 const pageToggle = document.getElementById('include-page')

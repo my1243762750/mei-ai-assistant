@@ -1,3 +1,9 @@
+let sendEpoch = 0
+export function cancelPendingSend() { sendEpoch++ }
+function assertActive(epoch) {
+  if (epoch !== sendEpoch) throw new Error('已取消提交，请检查网页中是否已有草稿或已发出的消息')
+}
+
 function visible(element) {
   const rect = element.getBoundingClientRect()
   const style = getComputedStyle(element)
@@ -46,6 +52,7 @@ function findSendButton(input, selectors) {
     return Math.abs(rect.bottom - inputRect.bottom) < 220 || input.closest('form')?.contains(element)
   }
   const explicit = selectors.flatMap(selector => [...document.querySelectorAll(selector)])
+    .map(element => element.matches('button, [role="button"]') ? element : element.querySelector('button, [role="button"]') || element)
     .filter(element => !element.disabled && element.getAttribute('aria-disabled') !== 'true' &&
       !String(element.className).includes('--disabled') && visible(element) && nearInput(element))
   if (explicit.length) {
@@ -65,22 +72,46 @@ function findSendButton(input, selectors) {
   return input.closest('form')?.querySelector('button[type="submit"]') || null
 }
 
-function waitForClear(input) {
+async function waitForSendButton(input, selectors, epoch) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    assertActive(epoch)
+    const button = selectors.fallbackButton?.(input) || findSendButton(input, selectors.buttons)
+    if (button) return button
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+  return null
+}
+
+function waitForClear(input, epoch) {
   return new Promise((resolve, reject) => {
     const started = Date.now()
-    const timer = setInterval(() => {
-      if (!input.isConnected || !currentText(input).trim()) {
-        clearInterval(timer)
-        resolve()
-      } else if (Date.now() - started > 2500) {
-        clearInterval(timer)
-        reject(new Error('已尝试提交，但无法确认网页是否发送；请在网页中检查'))
+    let timer
+    const observer = new MutationObserver(check)
+    function finish(error) {
+      clearInterval(timer)
+      observer.disconnect()
+      if (error) reject(error)
+      else resolve()
+    }
+    function check() {
+      if (epoch !== sendEpoch) {
+        finish(new Error('已取消提交，请在网页中确认发送状态'))
+        return
       }
-    }, 100)
+      if (!input.isConnected || !currentText(input).trim()) {
+        finish()
+      } else if (Date.now() - started > 10000) {
+        finish(new Error('已尝试提交，但无法确认网页是否发送；请在网页中检查'))
+      }
+    }
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    timer = setInterval(check, 100)
+    check()
   })
 }
 
 export async function sendQuestion(question, selectors) {
+  const epoch = sendEpoch
   const input = findInput(selectors.inputs)
   if (!input) throw new Error('找不到网页输入框；请确认已登录')
   const draft = currentText(input).trim()
@@ -88,11 +119,12 @@ export async function sendQuestion(question, selectors) {
   if (!draft) fillInput(input, question)
   await new Promise(resolve => setTimeout(resolve, 150))
   if (currentText(input).trim() !== question) throw new Error('网页输入框未保留问题')
-  const button = selectors.fallbackButton?.(input) || findSendButton(input, selectors.buttons)
+  const button = await waitForSendButton(input, selectors, epoch)
+  assertActive(epoch)
   if (button) button.click()
   else if (selectors.enterFallback) {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }))
     input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }))
   } else throw new Error('已填入问题，但找不到发送按钮；请在网页中手动发送')
-  await waitForClear(input)
+  await waitForClear(input, epoch)
 }

@@ -1,8 +1,6 @@
 import { sendGeneric } from './generic.js'
 
-export function sendViaArrowButton(question) {
-  return sendGeneric(question, {
-    fallbackButton(input) {
+export function findArrowButton(input) {
       const editor = input.getBoundingClientRect()
       const candidate = [...document.querySelectorAll('button, [role="button"], svg')]
         .filter(element => {
@@ -15,7 +13,9 @@ export function sendViaArrowButton(question) {
         })
         .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0]
       const control = candidate?.closest?.('button, [role="button"]') || candidate
-      return control && !control.disabled && control.getAttribute('aria-disabled') !== 'true' ? control : null
-    }
-  })
+      return control && !control.disabled && control.getAttribute('aria-disabled') !== 'true' && !String(control.className).includes('--disabled') ? control : null
+}
+
+export function sendViaArrowButton(question) {
+  return sendGeneric(question, { fallbackButton: findArrowButton })
 }
