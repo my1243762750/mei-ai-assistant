@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "多 AI 工作台",
-  "version": "0.7.0",
-  "description": "在 Edge 侧边栏使用 AI 网页，在工作台向选中的 AI 提问并比较回答。",
+  "version": "0.7.1",
+  "description": "在 Edge 侧栏切换 AI 网页，并预览和引用当前网页。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -12,8 +12,7 @@
     "sidePanel",
     "scripting",
     "tabs",
-    "storage",
-    "contextMenus"
+    "storage"
   ],
   "host_permissions": [
     "https://www.doubao.com/*"
@@ -46,14 +45,5 @@
   },
   "background": {
     "service_worker": "background.js"
-  },
-  "commands": {
-    "open-workspace": {
-      "suggested_key": {
-        "default": "Ctrl+Shift+Y",
-        "mac": "Command+Shift+Y"
-      },
-      "description": "打开多 AI 工作台"
-    }
   }
 }

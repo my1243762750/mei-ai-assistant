@@ -41,10 +41,8 @@ let allSites = availableSites
 let currentSite = providers[0]
 let switchId = 0
 let prepareQueue = Promise.resolve()
-iconButton(document.getElementById('workspace-link'), 'grid', '打开多 AI 工作台')
 iconButton(openSite, 'external', '在新标签打开当前平台')
 document.getElementById('page-icon').append(icon('quote'))
-iconButton(document.getElementById('manage-platforms'), 'settings', '管理平台')
 
 const pagePreview = document.getElementById('page-preview')
 const previewPlaceholder = document.getElementById('page-preview-placeholder')
@@ -81,23 +79,6 @@ document.getElementById('remove-page-preview').addEventListener('click', () => {
     contextStatus.hidden = false
   }
 })
-
-let openingWorkspace = false
-for (const link of [document.getElementById('workspace-link'), document.getElementById('manage-platforms')]) {
-  link.addEventListener('click', async event => {
-    event.preventDefault()
-    if (openingWorkspace) return
-    openingWorkspace = true
-    try {
-      const current = await chrome.windows.getCurrent()
-      const result = await chrome.runtime.sendMessage({ type: 'mei-ai-open-workspace', windowId: current.id })
-      if (!result?.ok) throw new Error('打开失败')
-    } catch {
-      openingWorkspace = false
-      showError('打开工作台失败，请重新点击入口')
-    }
-  })
-}
 
 function renderPicker() {
   const name = document.createElement('span')

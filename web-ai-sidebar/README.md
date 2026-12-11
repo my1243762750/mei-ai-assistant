@@ -1,6 +1,6 @@
 # 多 AI 工作台
 
-- 用途：在 Edge 侧栏使用豆包、元宝和 Kimi，在工作台比较所选平台的回答。DeepSeek、ChatGPT 和千问可从侧栏打开原站。引用当前网页时先预览，点击添加后才交给所选平台。
+- 用途：在 Edge 侧栏使用豆包、元宝和 Kimi。DeepSeek、ChatGPT 和千问可从侧栏打开原站。引用当前网页时先预览，点击添加后才交给所选平台。
 - 技术栈：Manifest V3、Side Panel API、JavaScript、Mozilla Readability、esbuild、Node.js 20+。
 - 本地启动：执行 `npm ci && npm run build`。在 `edge://extensions` 开启开发人员模式，加载 `dist/`。
 - 环境变量：无。

@@ -9,15 +9,13 @@ const assets = [
   'manifest.json',
   'sidepanel.html',
   'sidepanel.css',
-  'workspace.html',
-  'workspace.css',
   'icons/icon16.png',
   'icons/icon48.png',
   'icons/icon128.png',
   ...readdirSync(join(root, 'icons/providers')).filter(name => /\.(svg|png|ico)$/.test(name) || name === 'LICENSE')
     .map(name => `icons/providers/${name}`)
 ]
-const scripts = ['background.js', 'sidepanel.js', 'workspace.js', 'ai-frame.js', 'page-extractor.js']
+const scripts = ['background.js', 'sidepanel.js', 'ai-frame.js', 'page-extractor.js']
 
 for (const file of [...assets, ...scripts]) {
   if (!existsSync(join(root, file))) throw new Error(`缺少 ${file}`)

@@ -34,8 +34,6 @@ body:has(.site-menu[open]) iframe { pointer-events: none; }
 #site-list button[aria-current="true"] { border-color: #d7e3ff; background: #edf3ff; color: #2456cf; }
 #site-list button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #site-list .provider-mark { width: 29px; height: 29px; }
-#manage-platforms { display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; margin-top: 8px; border-top: 1px solid #edf0f6; color: #3b62d3; text-decoration: none; font-size: 12px; font-weight: 650; }
-#manage-platforms svg { width: 16px; height: 16px; }
 #context-status, .site-hint { margin: 0; padding: 8px 13px; color: #315fdd; background: #f2f6ff; font-size: 11px; line-height: 1.4; }
 #context-status[hidden], .site-hint[hidden] { display: none; }
 main { position: relative; flex: 1; min-height: 0; background: #f6f8fc; }

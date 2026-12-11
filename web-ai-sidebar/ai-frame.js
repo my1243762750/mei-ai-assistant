@@ -1,47 +1,7 @@
-import { sendToDoubao } from './src/doubao.js'
-import { sendGeneric } from './src/generic.js'
-import { installFrameTools } from './src/frame-tools.js'
-
 const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
 if (window.top !== window && window.parent === window.top &&
     location.ancestorOrigins?.[0] === extensionOrigin && !window.__meiAiFrameInitialized) {
   window.__meiAiFrameInitialized = true
-  installFrameTools(extensionOrigin)
-  if (location.hostname === 'www.qianwen.com') {
-    const style = document.createElement('style')
-    style.textContent = '* { overscroll-behavior-x: auto !important; }'
-    document.head.append(style)
-  }
-  if (location.hostname === 'chatglm.cn') {
-    const style = document.createElement('style')
-    style.textContent = `
-      @media (max-width: 760px) {
-        .main-resize-container.minW { min-width: 0 !important; }
-        #mainchat, .component-box-new { min-width: 0 !important; max-width: 100% !important; }
-        .main-chat-guide-container { width: calc(100% - 24px) !important; }
-        .main-chat-guide-container .slogan-container { box-sizing: border-box; max-width: 100%; }
-        .main-chat-guide-container .slogan-title { min-width: 0; overflow-wrap: anywhere; }
-        #search-input-box .input-box-container { flex-wrap: wrap; gap: 8px; }
-      }
-    `
-    document.head.append(style)
-  }
-  const senders = {
-    'www.doubao.com': sendToDoubao,
-    'www.kimi.com': question => {
-      if (document.querySelector('.next-sidebar-history-list__login')) {
-        throw new Error('Kimi 尚未登录，请先在网页中登录')
-      }
-      return sendGeneric(question, { buttons: ['.send-button-container'] })
-    },
-    'yuanbao.tencent.com': question => {
-      if (document.querySelector('.ql-editor[data-placeholder="请登录后输入内容"]')) {
-        throw new Error('元宝尚未登录，请先在网页中登录')
-      }
-      return sendGeneric(question, { buttons: ['#yuanbao-send-btn'] })
-    }
-  }
-
   const acceptsFile = (input, file) => !input.accept || input.accept.split(',').some(value => {
     const accept = value.trim().toLowerCase()
     return accept === '*' || accept === '*/*' || (accept.startsWith('.') ? file.name.toLowerCase().endsWith(accept)
@@ -95,42 +55,6 @@ if (window.top !== window && window.parent === window.top &&
 
   window.addEventListener('message', async event => {
     if (event.source !== window.parent || event.origin !== extensionOrigin) return
-
-    if (event.data?.type === 'mei-ai-send') {
-      const { requestId, question } = event.data
-      if (typeof requestId !== 'string' || typeof question !== 'string' || !question.trim()) return
-      try {
-        const send = senders[location.hostname] || sendGeneric
-        await send(question.trim())
-        window.parent.postMessage({ type: 'mei-ai-send-result', requestId, success: true }, extensionOrigin)
-      } catch (error) {
-        window.parent.postMessage({ type: 'mei-ai-send-result', requestId, success: false, error: error.message }, extensionOrigin)
-      }
-      return
-    }
-
-    if (event.data?.type === 'mei-ai-attach-files') {
-      const { requestId, files } = event.data
-      if (typeof requestId !== 'string' || !Array.isArray(files) || !files.length) return
-      let submitted = false
-      try {
-        const input = fileInput(files) || await openAttachmentEntry(files)
-        if (!input || (files.length > 1 && !input.multiple)) throw new Error('网页没有可用的附件入口，或不支持一次上传多个文件')
-        const transfer = new DataTransfer()
-        for (const item of files) {
-          if (typeof item.name !== 'string' || !(item.bytes instanceof ArrayBuffer)) throw new Error('附件数据无效')
-          transfer.items.add(new File([item.bytes], item.name, { type: item.type || '', lastModified: item.lastModified }))
-        }
-        submitted = true
-        input.files = transfer.files
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-        input.dispatchEvent(new Event('change', { bubbles: true }))
-        window.parent.postMessage({ type: 'mei-ai-attach-files-result', requestId, success: true }, extensionOrigin)
-      } catch (error) {
-        window.parent.postMessage({ type: 'mei-ai-attach-files-result', requestId, success: false, error: error.message, safeToRetry: !submitted }, extensionOrigin)
-      }
-      return
-    }
 
     if (event.data?.type !== 'mei-ai-attach') return
 
