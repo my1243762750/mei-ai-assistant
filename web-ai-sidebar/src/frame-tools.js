@@ -1,4 +1,5 @@
 import { cancelPendingSend } from './send-dom.js'
+import { readLatestAnswer } from './answer-reader.js'
 
 export function installFrameTools(extensionOrigin) {
   const reply = (type, requestId, payload) => window.parent.postMessage({ type: type + '-result', requestId, ...payload }, extensionOrigin)
@@ -43,6 +44,10 @@ export function installFrameTools(extensionOrigin) {
       return
     }
     if (typeof requestId !== 'string') return
+    if (type === 'mei-ai-latest-answer') {
+      reply(type, requestId, { success: true, ...readLatestAnswer() })
+      return
+    }
     if (type === 'mei-ai-stop') {
       cancelPendingSend()
       const control = [...document.querySelectorAll('button, [role="button"]')].find(element => {

@@ -88,7 +88,7 @@ export function setupWorkspaceTools(api) {
       entry.section.hidden = Boolean(focusId && focusId !== entry.provider.id)
       entry.section.classList.toggle('focused', focusId === entry.provider.id)
       entry.focusButton?.setAttribute('aria-pressed', String(focusId === entry.provider.id))
-      entry.frame.contentWindow?.postMessage({ type: 'mei-ai-scroll-config', enabled: prefs.syncScroll }, new URL(entry.provider.url).origin)
+      if (entry.ready) entry.frame.contentWindow?.postMessage({ type: 'mei-ai-scroll-config', enabled: prefs.syncScroll }, new URL(entry.provider.url).origin)
     }
     api.container.classList.toggle('has-focus', Boolean(focusId))
   }
@@ -279,7 +279,7 @@ export function setupWorkspaceTools(api) {
         await api.select(available.map(item => item.id))
         for (const item of available) {
           const entry = api.frames.get(item.id)
-          api.navigate(entry, safeConversationUrl(item.url, entry.provider))
+          api.navigate(entry, safeConversationUrl(item.url, entry.provider), task.question)
         }
         activeTaskId = task.id
         focusId = null
@@ -315,6 +315,7 @@ export function setupWorkspaceTools(api) {
     draftTimer = setTimeout(() => save({ workspaceDraft: api.input.value.slice(0, 50000) }), 300)
   })
   document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || document.querySelector('dialog[open]')) return
     if (event.key === 'Escape' && focusId) { focusId = null; apply() }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.shiftKey && !event.isComposing) {
       event.preventDefault()
@@ -336,13 +337,13 @@ export function setupWorkspaceTools(api) {
     }
     if (event.data?.type === 'mei-ai-scroll' && prefs.syncScroll && Number.isFinite(event.data.ratio)) {
       for (const entry of api.frames.values()) {
-        if (entry !== source && !entry.section.hidden) entry.frame.contentWindow?.postMessage({ type: 'mei-ai-scroll-to', ratio: Math.max(0, Math.min(1, event.data.ratio)) }, new URL(entry.provider.url).origin)
+        if (entry !== source && entry.ready && !entry.section.hidden) entry.frame.contentWindow?.postMessage({ type: 'mei-ai-scroll-to', ratio: Math.max(0, Math.min(1, event.data.ratio)) }, new URL(entry.provider.url).origin)
       }
     }
-    if (event.data?.type === 'mei-ai-ready') apply()
   })
   return {
     target,
+    frameReady: apply,
     order: items => orderedProviders(items, prefs.order),
     async initialize() {
       const stored = await chrome.storage.local.get({ workspacePreferences: {}, workspacePresets: [], workspacePrompts: [], workspaceTasks: [], workspaceDraft: '' })

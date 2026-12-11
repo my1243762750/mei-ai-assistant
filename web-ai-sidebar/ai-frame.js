@@ -1,12 +1,17 @@
 import { sendToDoubao } from './src/doubao.js'
-import { sendToDeepseek } from './src/deepseek.js'
 import { sendGeneric } from './src/generic.js'
 import { installFrameTools } from './src/frame-tools.js'
 
-if (window.top !== window && !window.__meiAiFrameInitialized) {
+const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
+if (window.top !== window && window.parent === window.top &&
+    location.ancestorOrigins?.[0] === extensionOrigin && !window.__meiAiFrameInitialized) {
   window.__meiAiFrameInitialized = true
-  const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
   installFrameTools(extensionOrigin)
+  if (location.hostname === 'www.qianwen.com') {
+    const style = document.createElement('style')
+    style.textContent = '* { overscroll-behavior-x: auto !important; }'
+    document.head.append(style)
+  }
   if (location.hostname === 'chatglm.cn') {
     const style = document.createElement('style')
     style.textContent = `
@@ -23,7 +28,6 @@ if (window.top !== window && !window.__meiAiFrameInitialized) {
   }
   const senders = {
     'www.doubao.com': sendToDoubao,
-    'chat.deepseek.com': sendToDeepseek,
     'www.kimi.com': question => {
       if (document.querySelector('.next-sidebar-history-list__login')) {
         throw new Error('Kimi 尚未登录，请先在网页中登录')
@@ -108,6 +112,7 @@ if (window.top !== window && !window.__meiAiFrameInitialized) {
     if (event.data?.type === 'mei-ai-attach-files') {
       const { requestId, files } = event.data
       if (typeof requestId !== 'string' || !Array.isArray(files) || !files.length) return
+      let submitted = false
       try {
         const input = fileInput(files) || await openAttachmentEntry(files)
         if (!input || (files.length > 1 && !input.multiple)) throw new Error('网页没有可用的附件入口，或不支持一次上传多个文件')
@@ -116,46 +121,35 @@ if (window.top !== window && !window.__meiAiFrameInitialized) {
           if (typeof item.name !== 'string' || !(item.bytes instanceof ArrayBuffer)) throw new Error('附件数据无效')
           transfer.items.add(new File([item.bytes], item.name, { type: item.type || '', lastModified: item.lastModified }))
         }
+        submitted = true
         input.files = transfer.files
         input.dispatchEvent(new Event('input', { bubbles: true }))
         input.dispatchEvent(new Event('change', { bubbles: true }))
         window.parent.postMessage({ type: 'mei-ai-attach-files-result', requestId, success: true }, extensionOrigin)
       } catch (error) {
-        window.parent.postMessage({ type: 'mei-ai-attach-files-result', requestId, success: false, error: error.message }, extensionOrigin)
+        window.parent.postMessage({ type: 'mei-ai-attach-files-result', requestId, success: false, error: error.message, safeToRetry: !submitted }, extensionOrigin)
       }
       return
     }
 
     if (event.data?.type !== 'mei-ai-attach') return
 
-    const { requestId, text } = event.data
-    const findInput = () => [...document.querySelectorAll('input[type="file"]')].find(element =>
-      !element.disabled && (!element.accept || /\.txt|text\/plain|text\/\*|\*/i.test(element.accept))
-    )
-    let input = findInput()
-    if (!input) {
-      const trigger = [...document.querySelectorAll('button, [role="button"]')].find(element =>
-        /上传|附件|文件|upload|attach/i.test(`${element.getAttribute('aria-label') || ''} ${element.getAttribute('title') || ''}`)
-      )
-      trigger?.click()
-      await new Promise(resolve => setTimeout(resolve, 250))
-      input = findInput()
-    }
-
-    if (!input) {
-      window.parent.postMessage({ type: 'mei-ai-attach-result', requestId, success: false }, extensionOrigin)
-      return
-    }
-
+    const { requestId, text, name } = event.data
+    if (typeof requestId !== 'string' || typeof text !== 'string' || !text.trim()) return
+    const reply = payload => window.parent.postMessage({ type: 'mei-ai-attach-result', requestId, ...payload }, extensionOrigin)
     try {
-      const file = new File([text], 'current-page.txt', { type: 'text/plain' })
+      const file = new File([text], typeof name === 'string' ? name : '网页引用.txt', { type: 'text/plain' })
+      const input = fileInput([file]) || await openAttachmentEntry([file])
+      if (!input) throw new Error('这个平台没有可用的文本附件入口')
       const transfer = new DataTransfer()
       transfer.items.add(file)
       input.files = transfer.files
+      input.dispatchEvent(new Event('input', { bubbles: true }))
       input.dispatchEvent(new Event('change', { bubbles: true }))
-      window.parent.postMessage({ type: 'mei-ai-attach-result', requestId, success: true }, extensionOrigin)
-    } catch {
-      window.parent.postMessage({ type: 'mei-ai-attach-result', requestId, success: false }, extensionOrigin)
+      await new Promise(resolve => setTimeout(resolve, 400))
+      reply({ success: true, confirmed: document.body.innerText.includes(file.name) })
+    } catch (error) {
+      reply({ success: false, error: error.message })
     }
   })
   let readyChecks = 0
@@ -173,5 +167,11 @@ if (window.top !== window && !window.__meiAiFrameInitialized) {
   const readyTimer = setInterval(announceReady, 500)
   const readyObserver = new MutationObserver(announceReady)
   readyObserver.observe(document.body, { childList: true, subtree: true })
+  window.addEventListener('pagehide', () => {
+    window.parent.postMessage({ type: 'mei-ai-unready' }, extensionOrigin)
+  })
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) announceReady()
+  })
   announceReady()
 }

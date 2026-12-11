@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "多 AI 工作台",
-  "version": "0.5.0",
-  "description": "选择多个 AI 网页一起对话，并可添加自定义平台",
+  "version": "0.7.0",
+  "description": "在 Edge 侧边栏使用 AI 网页，在工作台向选中的 AI 提问并比较回答。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -10,15 +10,12 @@
   },
   "permissions": [
     "sidePanel",
-    "declarativeNetRequestWithHostAccess",
-    "activeTab",
     "scripting",
     "tabs",
     "storage",
     "contextMenus"
   ],
   "host_permissions": [
-    "https://chat.deepseek.com/*",
     "https://www.doubao.com/*"
   ],
   "optional_host_permissions": [
@@ -28,7 +25,6 @@
   "content_scripts": [
     {
       "matches": [
-        "https://chat.deepseek.com/*",
         "https://www.doubao.com/*"
       ],
       "js": [

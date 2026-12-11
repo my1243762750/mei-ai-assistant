@@ -11,7 +11,7 @@
       <div class="brand"><img src="icons/icon48.png" alt="" /><div><strong>多 AI 工作台</strong><span>一个问题，多种回答</span></div></div>
       <form id="question-form" class="composer">
         <label for="question" class="sr-only">输入问题</label>
-        <textarea id="question" rows="2" placeholder="向选中的 AI 提问…" required></textarea>
+        <textarea id="question" rows="2" placeholder="向选中的 AI 提问，输入 @ 选择接收平台…" required></textarea>
         <div id="attachment-list" class="attachment-list" hidden></div>
         <div class="composer-footer">
           <button id="choose-platforms" class="secondary platform-control" type="button" aria-label="选择平台"></button>
@@ -35,6 +35,17 @@
         <button id="add-platform-button" class="icon-control" type="submit" aria-label="添加平台"></button>
       </form>
       <p id="platform-message" role="status"></p>
+    </dialog>
+    <dialog id="review-dialog" class="tools-dialog compact-dialog" aria-labelledby="review-title">
+      <div class="dialog-heading"><h2 id="review-title">选择复核平台</h2><button id="close-review" class="secondary icon-control" type="button" aria-label="关闭"></button></div>
+      <p id="review-source"></p>
+      <form id="review-form">
+        <div id="review-platforms" class="review-platforms" role="group" aria-label="接收复核的平台"></div>
+        <div class="review-footer">
+          <button id="cancel-review" class="secondary" type="button">取消</button>
+          <button id="send-review" type="submit" disabled>发送复核</button>
+        </div>
+      </form>
     </dialog>
     <script src="workspace.js"></script>
   </body>

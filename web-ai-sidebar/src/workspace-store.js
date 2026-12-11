@@ -15,13 +15,17 @@ export function orderedProviders(providers, order = []) {
 }
 
 export function resolveQuestion(text, providers, selectedTarget = 'all') {
-  const match = text.match(/^@([^\s]+)\s+([\s\S]+)$/)
-  if (match) {
-    const provider = providers.find(item => [item.name, item.id].some(name => name.toLowerCase() === match[1].toLowerCase()))
-    if (!provider) throw new Error('未找到 @ 指定的平台，请先选择该平台')
-    return { question: match[2].trim(), ids: [provider.id] }
-  }
-  return { question: text.trim(), ids: selectedTarget === 'all' ? providers.map(item => item.id) : providers.filter(item => item.id === selectedTarget).map(item => item.id) }
+  const aliases = new Map(providers.flatMap(provider => [provider.name, provider.id].map(name => [name.toLowerCase(), provider.id])))
+  const names = [...aliases.keys()].sort((a, b) => b.length - a.length).map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const ids = new Set()
+  const boundary = '(^|[^a-zA-Z0-9_@.+%\\-])'
+  const ending = '(?=$|[\\s，。！？、；：,.!?;:()（）])'
+  const question = names.length ? text.replace(new RegExp(boundary + '@(' + names.join('|') + ')' + ending, 'gi'), (_, prefix, name) => {
+    ids.add(aliases.get(name.toLowerCase()))
+    return prefix
+  }).trim() : text.trim()
+  if (new RegExp(boundary + '@').test(question)) throw new Error('请通过 @ 选择已打开的平台，或删除未完成的 @')
+  return { question, ids: ids.size ? [...ids] : selectedTarget === 'all' ? providers.map(item => item.id) : providers.filter(item => item.id === selectedTarget).map(item => item.id) }
 }
 
 export function taskMarkdown(task) {

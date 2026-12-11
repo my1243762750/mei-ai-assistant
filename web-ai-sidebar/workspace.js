@@ -1,10 +1,12 @@
 import { hostPattern, prepareFrames, providers } from './src/providers.js'
-import { createCustomProvider, loadProviderSettings, saveProviderSettings } from './src/provider-store.js'
+import { createCustomProvider, defaultProviderIds, loadProviderSettings, saveProviderSettings } from './src/provider-store.js'
 import { icon, iconButton } from './src/ui-icons.js'
 import { providerLogo } from './src/provider-logos.js'
 import { setupWorkspaceTools } from './src/workspace-tools.js'
 import { resolveQuestion } from './src/workspace-store.js'
 import { closeOnBackdrop } from './src/dialog.js'
+import { setupPlatformMentions } from './src/platform-mentions.js'
+import { reviewQuestion } from './src/answer-reader.js'
 
 const container = document.getElementById('providers')
 const form = document.getElementById('question-form')
@@ -17,19 +19,26 @@ const attachmentList = document.getElementById('attachment-list')
 const composerStatus = document.getElementById('composer-status')
 const dialog = document.getElementById('platform-dialog')
 closeOnBackdrop(dialog)
+const reviewDialog = document.getElementById('review-dialog')
+closeOnBackdrop(reviewDialog)
+const reviewForm = document.getElementById('review-form')
+const reviewPlatforms = document.getElementById('review-platforms')
+const sendReviewButton = document.getElementById('send-review')
 const options = document.getElementById('platform-options')
 const platformMessage = document.getElementById('platform-message')
 const addForm = document.getElementById('add-platform')
 const frames = new Map()
 const pending = new Map()
 let customProviders = []
-let selectedIds = new Set(['doubao', 'deepseek'])
+let selectedIds = new Set(defaultProviderIds)
 let grantedDomains = new Set()
 let saveQueue = Promise.resolve()
 let syncQueue = Promise.resolve()
 let attachments = []
 let cancelBatch = false
 let retryKey = ''
+let submitting = false
+let reviewSource = null
 const previewUrls = new Map()
 
 const allProviders = () => [...providers, ...customProviders]
@@ -47,12 +56,14 @@ const tools = setupWorkspaceTools({
   cancelSubmission: () => { cancelBatch = true },
   clearAttachments: () => { attachments = []; renderAttachments() },
   select: async ids => { selectedIds = new Set(ids); await saveSettings(); await syncProviders(); renderOptions() },
-  navigate: (entry, url) => { watchFrame(entry); entry.conversationUrl = url; entry.lastSentKey = ''; entry.lastAttachmentKey = ''; entry.frame.src = url; setStatus(entry, '正在加载网页…') },
+  navigate: (entry, url, question) => { if (!entry.frame.hasAttribute('src')) return; watchFrame(entry); entry.conversationUrl = url; entry.lastSentKey = ''; entry.lastAttachmentKey = ''; entry.originalQuestion = entry.lastQuestion = question || ''; entry.frame.src = url; setStatus(entry, '正在加载网页…') },
   newChats: () => {
     for (const entry of frames.values()) {
+      if (!entry.frame.hasAttribute('src')) continue
       watchFrame(entry)
       entry.lastSentKey = ''
       entry.lastAttachmentKey = ''
+      entry.originalQuestion = entry.lastQuestion = ''
       entry.conversationUrl = entry.provider.url
       entry.frame.src = entry.provider.url
       setStatus(entry, '正在打开新对话…')
@@ -66,10 +77,27 @@ const tools = setupWorkspaceTools({
   }
 })
 
+const mentions = setupPlatformMentions(input, selectedProviders)
+
 iconButton(sendButton, 'send', '发送问题')
 iconButton(attachButton, 'paperclip', '添加附件')
 iconButton(document.getElementById('close-platforms'), 'close', '关闭')
 iconButton(document.getElementById('add-platform-button'), 'plus', '添加平台')
+iconButton(document.getElementById('close-review'), 'close', '关闭')
+document.getElementById('close-review').addEventListener('click', () => reviewDialog.close())
+document.getElementById('cancel-review').addEventListener('click', () => reviewDialog.close())
+reviewDialog.addEventListener('close', () => { reviewSource = null })
+reviewForm.addEventListener('change', () => {
+  sendReviewButton.disabled = !reviewPlatforms.querySelector('input:checked')
+})
+reviewForm.addEventListener('submit', async event => {
+  event.preventDefault()
+  const source = reviewSource
+  const ids = [...reviewPlatforms.querySelectorAll('input:checked')].map(checkbox => checkbox.value)
+  if (!source || !ids.length || submitting) return
+  reviewDialog.close()
+  await forwardForReview(source, ids)
+})
 
 function saveSettings() {
   const custom = [...customProviders]
@@ -122,12 +150,7 @@ function watchFrame(entry) {
   clearTimeout(entry.loadTimeout)
   entry.loadTimeout = setTimeout(() => {
     if (frames.get(entry.provider.id) === entry && !entry.ready) {
-      const message = entry.provider.id === 'gemini'
-        ? 'Gemini 未能嵌入；请先在原站登录后刷新，仍失败可能是登录或嵌入限制'
-        : entry.provider.id === 'cursor'
-          ? 'Cursor 未就绪；请先在原站登录并完成设置后刷新工作台'
-          : '网页未就绪；可能受到登录或嵌入限制'
-      setStatus(entry, message, 'error')
+      setStatus(entry, '请在网页中登录。若页面空白，请打开原站后重试。', 'error')
     }
   }, 15000)
 }
@@ -170,7 +193,7 @@ function renderOptions() {
     label.append(checkbox, providerLogo(provider), name)
     row.append(label)
     const mode = document.createElement('small')
-    mode.textContent = provider.experimental ? '待实测' : provider.mode === 'auto' ? '自动' : '手动'
+    mode.textContent = provider.id.startsWith('custom-') ? '兼容性视网站而定' : '自动'
     row.append(mode)
     if (provider.id.startsWith('custom-')) {
       const remove = document.createElement('button')
@@ -200,9 +223,14 @@ window.addEventListener('message', event => {
     event.source === item.frame.contentWindow && event.origin === new URL(item.provider.url).origin
   )
   if (!entry) return
+  if (event.data?.type === 'mei-ai-unready') {
+    watchFrame(entry)
+    return
+  }
   if (event.data?.type === 'mei-ai-ready') {
     entry.ready = true
     clearTimeout(entry.loadTimeout)
+    tools.frameReady()
     setStatus(entry, '页面已就绪')
     return
   }
@@ -216,12 +244,12 @@ window.addEventListener('message', event => {
 })
 
 function requestFrame(entry, type, payload) {
-  if (!entry.ready) return Promise.reject(new Error('网页尚未就绪，请确认已登录并刷新工作台'))
+  if (!entry?.ready) return Promise.reject(new Error('网页尚未就绪，请确认已登录并刷新工作台'))
   const requestId = crypto.randomUUID()
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       pending.delete(requestId)
-      reject(new Error(type === 'mei-ai-send' ? '未收到网页确认，请检查该站点中的问题是否已发送' : '网页未确认接收附件'))
+      reject(new Error(type === 'mei-ai-send' ? '未收到网页确认，请检查该站点中的问题是否已发送' : type === 'mei-ai-latest-answer' ? '未能读取回答，请刷新平台网页后重试' : '网页未确认接收附件'))
     }, type === 'mei-ai-send' ? 25000 : 10000)
     pending.set(requestId, { entry, resolve, reject, timeout, resultType: type + '-result' })
     entry.frame.contentWindow.postMessage({ type, requestId, ...payload }, new URL(entry.provider.url).origin)
@@ -244,20 +272,6 @@ function createCard(provider) {
   const title = document.createElement('h2')
   title.append(providerLogo(provider), provider.name)
   const actions = document.createElement('div')
-  if (provider.id === 'qianwen') {
-    const width = document.createElement('input')
-    width.type = 'range'
-    width.min = '460'
-    width.max = '1400'
-    width.step = '20'
-    width.value = width.min
-    width.setAttribute('aria-label', '调整千问卡片宽度')
-    section.style.setProperty('--qianwen-width', width.value + 'px')
-    width.addEventListener('change', () => {
-      section.style.setProperty('--qianwen-width', width.value + 'px')
-    })
-    actions.append(width)
-  }
   const link = document.createElement('a')
   link.href = provider.url
   link.target = '_blank'
@@ -270,6 +284,14 @@ function createCard(provider) {
   const frame = document.createElement('iframe')
   frame.title = provider.name + ' 网页版'
   const entry = { provider, section, frame, status, ready: false, lastSentKey: '', authorizeButton: null }
+
+  const review = document.createElement('button')
+  review.type = 'button'
+  review.className = 'secondary icon-control review-answer'
+  iconButton(review, 'quote', '选择平台复核 ' + provider.name + ' 的最新回答')
+  review.addEventListener('click', () => chooseReviewTargets(entry))
+  entry.reviewButton = review
+  actions.append(review)
 
   const copy = document.createElement('button')
   copy.type = 'button'
@@ -294,17 +316,21 @@ function createCard(provider) {
   authorize.className = 'secondary'
   authorize.addEventListener('click', async () => {
     try {
+      const wasLoaded = frame.hasAttribute('src')
       const granted = await chrome.permissions.request({ origins: [hostPattern(provider.url)] })
       if (!granted) {
         setStatus(entry, '未获得站点权限，无法自动发送', 'error')
         return
       }
       await syncProviders()
-      watchFrame(entry)
-      entry.lastSentKey = ''
-      entry.lastAttachmentKey = ''
-      frame.src = provider.url
-      setStatus(entry, '正在加载网页…')
+      if (wasLoaded) {
+        watchFrame(entry)
+        entry.lastSentKey = ''
+        entry.lastAttachmentKey = ''
+        entry.originalQuestion = entry.lastQuestion = ''
+        frame.src = provider.url
+        setStatus(entry, '正在加载网页…')
+      }
     } catch (error) {
       setStatus(entry, error.message || '平台授权失败', 'error')
     }
@@ -346,16 +372,21 @@ async function renderSelectedProviders() {
     if (!entry) {
       entry = createCard(provider)
       frames.set(provider.id, entry)
-      setStatus(entry, domains.has(new URL(provider.url).hostname) ? '正在加载网页…' : '请授权站点后自动发送')
-      if (domains.has(new URL(provider.url).hostname)) watchFrame(entry)
-      entry.frame.src = provider.url
     }
     if (entry.authorizeButton) {
       const granted = grantedDomains.has(new URL(provider.url).hostname)
       iconButton(entry.authorizeButton, granted ? 'refresh' : 'shield', granted ? '刷新网页' : '授权自动发送')
       if (!granted) {
         entry.ready = false
-        setStatus(entry, '请授权站点后自动发送')
+        clearTimeout(entry.loadTimeout)
+        entry.frame.hidden = true
+        entry.frame.removeAttribute('src')
+        setStatus(entry, '请点击卡片的授权按钮加载网页')
+      } else if (!entry.frame.hasAttribute('src')) {
+        watchFrame(entry)
+        entry.frame.hidden = false
+        entry.frame.src = provider.url
+        setStatus(entry, '正在加载网页…')
       }
     }
     entry.section.style.order = String(active.indexOf(provider))
@@ -375,7 +406,7 @@ async function renderSelectedProviders() {
   chooseButton.replaceChildren(icon('grid'), count)
   chooseButton.setAttribute('aria-label', '选择平台，当前 ' + active.length + ' 个')
   chooseButton.title = '选择平台，当前 ' + active.length + ' 个'
-  sendButton.disabled = !active.length
+  sendButton.disabled = submitting || !active.length
   tools.refresh()
 }
 
@@ -432,7 +463,7 @@ addForm.addEventListener('submit', async event => {
 })
 
 input.addEventListener('keydown', event => {
-  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
+  if (event.defaultPrevented || event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
   event.preventDefault()
   if (!sendButton.disabled) form.requestSubmit()
 })
@@ -447,34 +478,103 @@ form.addEventListener('submit', async event => {
   const { question, ids } = resolved
   const targets = [...frames.values()].filter(entry => ids.includes(entry.provider.id))
   if (!question || !targets.length) return setComposerStatus('请先选择发送目标')
-  setComposerStatus('')
-  tools.setBusy(true)
-  cancelBatch = false
-  sendButton.disabled = true
-  chooseButton.disabled = true
-  attachButton.disabled = true
   const selectedAttachments = [...attachments]
-  let files
+  await withSubmission(async () => {
+    const { submitted, skipped, failed } = await sendBatch(question, targets, selectedAttachments)
+    if ((submitted || skipped) && !failed && input.value.trim() === originalQuestion) {
+      input.value = ''
+      attachments = []
+      renderAttachments()
+    } else if (failed) setComposerStatus('部分平台未发送成功，问题和附件已保留，可重试')
+  })
+})
+
+function setBusy(value) {
+  submitting = value
+  tools.setBusy(value)
+  sendButton.disabled = value || !frames.size
+  chooseButton.disabled = attachButton.disabled = value
+  for (const entry of frames.values()) entry.reviewButton.disabled = value
+  if (value) mentions.close()
+}
+
+async function withSubmission(action) {
+  if (submitting) return
+  setComposerStatus('')
+  cancelBatch = false
+  setBusy(true)
   try {
-    files = await Promise.all(selectedAttachments.map(async file => ({
-      name: file.name,
-      type: file.type,
-      lastModified: file.lastModified,
-      bytes: await file.arrayBuffer()
-    })))
-  } catch {
-    setComposerStatus('读取附件失败，请重新选择')
-    sendButton.disabled = false
-    chooseButton.disabled = false
-    attachButton.disabled = false
-    tools.setBusy(false)
-    return
+    await action()
+  } catch (error) {
+    setComposerStatus(error.message || '提交失败，请重试')
+  } finally {
+    setBusy(false)
+    tools.saveDraft()
+    resizeQuestion()
   }
+}
+
+function chooseReviewTargets(source) {
+  if (submitting) return
+  const candidates = selectedProviders().filter(provider => provider.id !== source.provider.id)
+  if (!candidates.length) return setComposerStatus('请至少再打开一个平台接收复核')
+  reviewSource = source
+  document.getElementById('review-source').textContent = '将 ' + source.provider.name + ' 的最新回答发送给以下选中平台，可多选。'
+  reviewPlatforms.replaceChildren()
+  for (const provider of candidates) {
+    const row = document.createElement('div')
+    row.className = 'platform-option'
+    const label = document.createElement('label')
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.value = provider.id
+    const name = document.createElement('span')
+    name.textContent = provider.name
+    label.append(checkbox, providerLogo(provider), name)
+    row.append(label)
+    reviewPlatforms.append(row)
+  }
+  sendReviewButton.disabled = true
+  reviewDialog.showModal()
+}
+
+async function forwardForReview(source, ids) {
+  if (submitting || frames.get(source.provider.id) !== source) return
+  const targets = [...frames.values()].filter(entry => entry !== source && ids.includes(entry.provider.id))
+  if (!targets.length) return setComposerStatus('选中的复核平台已关闭，请重新选择')
+  await withSubmission(async () => {
+    setStatus(source, '正在读取最新回答…')
+    try {
+      const answer = await requestFrame(source, 'mei-ai-latest-answer', {})
+      if (cancelBatch) throw new Error('本次复核已取消')
+      if (answer.generating) throw new Error('该平台仍在生成回答，请等待结束后再复核')
+      if (!answer.text?.trim()) throw new Error('未读取到回答，请确认该平台已有回答；网页改版可能需要适配')
+      if (answer.tooLong) throw new Error('回答超过 50000 字，请缩短后再复核')
+      const sameQuestion = !answer.question || answer.question.replace(/\s+/g, ' ').trim() === source.lastQuestion?.replace(/\s+/g, ' ').trim()
+      const question = (sameQuestion ? source.originalQuestion : answer.question) || answer.question
+      if (!question) throw new Error('未找到回答对应的问题，请先从顶部向该平台发送问题')
+      const prompt = reviewQuestion(question, source.provider.name, answer.text)
+      const { submitted, skipped, failed } = await sendBatch(prompt, targets, [], question)
+      setStatus(source, failed ? '部分平台复核请求未发送成功，可再次点击复核重试' : `已将最新回答交给 ${submitted + skipped} 个平台复核`, failed ? 'error' : 'success')
+      if (failed) setComposerStatus('部分复核请求未发送成功；再次点击同一回答的复核可重试')
+    } catch (error) {
+      setStatus(source, error.message || '复核失败', 'error')
+    }
+  })
+}
+
+async function sendBatch(question, targets, selectedAttachments, originalQuestion = question) {
+  const files = await Promise.all(selectedAttachments.map(async file => ({
+    name: file.name,
+    type: file.type,
+    lastModified: file.lastModified,
+    bytes: await file.arrayBuffer()
+  }))).catch(() => { throw new Error('读取附件失败，请重新选择') })
   const sendKey = JSON.stringify([question, selectedAttachments.map(file => [file.name, file.size, file.lastModified])])
   let submitted = 0
   let skipped = 0
   let failed = 0
-  const taskKey = JSON.stringify([sendKey, ids.slice().sort()])
+  const taskKey = JSON.stringify([sendKey, targets.map(entry => entry.provider.id).sort()])
   if (retryKey !== taskKey) {
     for (const entry of targets) { entry.lastSentKey = ''; entry.lastAttachmentKey = '' }
     await tools.record(question, targets, selectedAttachments)
@@ -497,6 +597,8 @@ form.addEventListener('submit', async event => {
       await sendToProvider(entry, question)
       submitted++
       entry.lastSentKey = sendKey
+      entry.lastQuestion = question
+      entry.originalQuestion = originalQuestion
       setStatus(entry, files.length ? '已交给网页附件和问题，请在下方确认上传及回答' : '已触发发送，请在下方确认回答', 'success')
     } catch (error) {
       failed++
@@ -505,18 +607,8 @@ form.addEventListener('submit', async event => {
   }))
   retryKey = failed ? taskKey : ''
   if (!failed) for (const entry of targets) { entry.lastSentKey = ''; entry.lastAttachmentKey = '' }
-  if ((submitted || skipped) && !failed && input.value.trim() === originalQuestion) {
-    input.value = ''
-    attachments = []
-    renderAttachments()
-  } else if (failed) setComposerStatus('部分平台未发送成功，问题和附件已保留，可重试')
-  sendButton.disabled = false
-  chooseButton.disabled = false
-  attachButton.disabled = false
-  tools.setBusy(false)
-  tools.saveDraft()
-  resizeQuestion()
-})
+  return { submitted, skipped, failed }
+}
 
 async function initialize() {
   try {

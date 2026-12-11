@@ -1,18 +1,12 @@
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(console.error)
+chrome.action.onClicked.addListener(tab => {
+  if (Number.isInteger(tab.windowId)) chrome.sidePanel.open({ windowId: tab.windowId }).catch(console.error)
+})
 
 async function openWorkspace(windowId) {
-  const options = Number.isInteger(windowId) ? { windowId } : {}
-  const legacy = !chrome.sidePanel.close
-  try {
-    if (legacy) await chrome.sidePanel.setOptions({ enabled: false })
-    else {
-      const currentWindow = Number.isInteger(windowId) ? windowId : (await chrome.windows.getCurrent()).id
-      await chrome.sidePanel.close({ windowId: currentWindow })
-    }
-    await chrome.tabs.create({ ...options, url: chrome.runtime.getURL('workspace.html') })
-  } finally {
-    if (legacy) await chrome.sidePanel.setOptions({ enabled: true })
-  }
+  const currentWindow = Number.isInteger(windowId) ? windowId : (await chrome.windows.getCurrent()).id
+  await chrome.tabs.create({ windowId: currentWindow, url: chrome.runtime.getURL('workspace.html') })
+  if (chrome.sidePanel.close) await chrome.sidePanel.close({ windowId: currentWindow }).catch(() => {})
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || message.type !== 'mei-ai-open-workspace') return
@@ -23,7 +17,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'mei-ai-context', title: '发送到多 AI 工作台', contexts: ['selection', 'link'] })
+    chrome.contextMenus.create({ id: 'mei-ai-context', title: '在多 AI 工作台起草问题', contexts: ['selection', 'link'] })
   })
 })
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {

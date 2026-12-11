@@ -1,6 +1,6 @@
 {
   "name": "web-ai-sidebar",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,5 +13,8 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "fflate": "0.8.3"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0"
   }
 }

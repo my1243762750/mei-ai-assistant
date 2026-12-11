@@ -38,7 +38,6 @@ button:disabled { opacity: .55; cursor: wait; }
 .secondary { padding: 8px 11px; border: 1px solid #cbd4e5; background: #fff; color: #315fdd; font-size: 13px; }
 main { display: flex; flex: 1; min-height: 0; gap: 12px; padding: 12px; overflow-x: auto; }
 .provider { display: flex; flex: 1 0 460px; flex-direction: column; min-width: 0; overflow: hidden; background: #fff; border: 1px solid #dfe4ee; border-radius: 16px; box-shadow: 0 3px 18px #263b5d0a; }
-.provider[data-provider="qianwen"] { flex: 1 0 var(--qianwen-width, 460px); }
 .provider header input[type="range"] { width: 100px; accent-color: #315fdd; }
 .provider header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 8px 14px; border-bottom: 1px solid #e8ecf3; }
 .provider h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15px; }
@@ -146,3 +145,16 @@ kbd { padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; backg
 .workspace-tools [hidden] { display: none; }
 @media (max-width: 1200px) { .composer-hint { display: none; } }
 @media (max-width: 800px) { .composer { flex: 1 0 100%; } .workspace-tools { padding: 0 4px; } }
+.composer { position: relative; }
+.mention-menu { position: absolute; left: 14px; z-index: 10; width: min(300px, calc(100% - 28px)); padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px #18212f26; }
+.mention-menu[hidden] { display: none; }
+.mention-menu strong { display: block; padding: 3px 5px 8px; color: var(--muted); font-size: 12px; }
+.mention-options { display: flex; flex-direction: column; gap: 3px; max-height: min(300px, 45vh); overflow-y: auto; font-size: 13px; }
+.mention-options label { display: flex; align-items: center; gap: 9px; padding: 7px 5px; border-radius: 7px; cursor: pointer; }
+.mention-options label:hover, .mention-options label:focus-within { background: var(--hover); }
+.mention-options input { margin: 0; accent-color: var(--accent); }
+.mention-menu > button { width: 100%; margin-top: 8px; padding: 7px 10px; font-size: 12px; }
+.review-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.review-platforms .platform-option label { flex: 1; font-size: 13px; }
+.review-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.review-footer button { padding: 8px 12px; font-size: 13px; }

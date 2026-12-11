@@ -1,6 +1,7 @@
-import { providers } from './providers.js'
+import { externalProviders, providers } from './providers.js'
 
-const defaults = ['doubao', 'deepseek']
+export const defaultProviderIds = ['doubao', 'yuanbao']
+const reservedHosts = new Set([...providers, ...externalProviders].map(item => new URL(item.url).hostname))
 
 export function normalizeProviderUrl(value) {
   let url
@@ -18,23 +19,23 @@ export function createCustomProvider(name, value, existing) {
   if (!cleanName || cleanName.length > 40) throw new Error('平台名称需为 1–40 个字符')
   const url = normalizeProviderUrl(value)
   const hostname = new URL(url).hostname
-  if (existing.some(provider => new URL(provider.url).hostname === hostname)) {
+  if (reservedHosts.has(hostname) || existing.some(provider => new URL(provider.url).hostname === hostname)) {
     throw new Error('这个网站已经在平台列表中')
   }
   return { id: `custom-${crypto.randomUUID()}`, name: cleanName, url, mode: 'auto' }
 }
 
 export async function loadProviderSettings() {
-  const stored = await chrome.storage.local.get({ customProviders: [], selectedProviderIds: defaults })
+  const stored = await chrome.storage.local.get({ customProviders: [], selectedProviderIds: defaultProviderIds })
   const customProviders = Array.isArray(stored.customProviders) ? stored.customProviders.filter(item => {
     try {
       return typeof item.id === 'string' && item.id.startsWith('custom-') &&
         typeof item.name === 'string' && item.name.length <= 40 &&
-        normalizeProviderUrl(item.url) === item.url
+        normalizeProviderUrl(item.url) === item.url && !reservedHosts.has(new URL(item.url).hostname)
     } catch { return false }
   }).map(item => ({ id: item.id, name: item.name, url: item.url, mode: 'auto' })) : []
   const knownIds = new Set([...providers, ...customProviders].map(item => item.id))
-  const savedIds = Array.isArray(stored.selectedProviderIds) ? stored.selectedProviderIds : defaults
+  const savedIds = Array.isArray(stored.selectedProviderIds) ? stored.selectedProviderIds : defaultProviderIds
   return {
     customProviders,
     selectedProviderIds: new Set(savedIds.filter(id => knownIds.has(id)))
