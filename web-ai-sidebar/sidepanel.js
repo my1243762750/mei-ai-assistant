@@ -1,4 +1,4 @@
-import { prepareFrame, providers, externalProviders, hostPattern, selectionEditors } from './src/providers.js'
+import { prepareFrame, providers, externalProviders, hostPattern, selectionSenders } from './src/providers.js'
 import { loadProviderSettings } from './src/provider-store.js'
 import { icon, iconButton } from './src/ui-icons.js'
 import { providerLogo } from './src/provider-logos.js'
@@ -87,7 +87,6 @@ function renderPicker() {
   picker.replaceChildren(providerLogo(currentSite), name, icon('chevron'))
   picker.setAttribute('aria-label', '切换平台，当前为 ' + currentSite.name)
   openSite.href = currentSite.url
-  updateSelectionTarget()
   list.replaceChildren()
   for (const provider of allSites) {
     const button = document.createElement('button')
@@ -131,7 +130,6 @@ async function selectSite(provider, requestPermission = false) {
   pageToggle.checked = false
   clearPagePreview()
   contextStatus.hidden = true
-  selectionStatus.textContent = ''
   for (const frame of siteFrames.values()) frame.hidden = true
   pageToggle.disabled = provider.mode === 'external'
   if (provider.mode === 'external') {
@@ -327,36 +325,31 @@ main.addEventListener('load', event => {
 }, true)
 
 
-const selectionPreview = document.getElementById('selection-preview')
-const selectionText = document.getElementById('selection-text')
-const selectionQuestion = document.getElementById('selection-question')
+const selectionFeedback = document.getElementById('selection-feedback')
 const selectionStatus = document.getElementById('selection-status')
-const fillSelection = document.getElementById('fill-selection')
 const copySelection = document.getElementById('copy-selection')
 const removeSelection = document.getElementById('remove-selection')
 let selection
 let selectionWindowId
-let fillingSelection = false
-iconButton(removeSelection, 'close', '清除选区')
+iconButton(removeSelection, 'close', '关闭选区提示')
 
-function updateSelectionTarget() {
-  fillSelection.hidden = !selectionEditors[new URL(currentSite.url).hostname]
-  fillSelection.textContent = '填入 ' + currentSite.name
-  fillSelection.disabled = fillingSelection || !selectionQuestion.value.trim()
-  copySelection.disabled = !selectionQuestion.value.trim()
+function showSelectionStatus(message, canCopy = false) {
+  selectionStatus.textContent = message
+  copySelection.hidden = !canCopy
 }
 
 function showSelection(item) {
   if (item && item.id === selection?.id) return
   selection = item
-  selectionText.textContent = item?.text || ''
-  selectionQuestion.value = item ? '请用通俗的话解释这段文字。' : ''
-  selectionStatus.textContent = ''
-  selectionPreview.hidden = !item
-  if (item) closeMenu()
-  updateSelectionTarget()
-  if (item?.send === 'pending') void sendSelectionDirectly(item)
-  else if (item?.send === 'claimed') selectionStatus.textContent = '请在豆包页面检查发送状态。'
+  selectionFeedback.hidden = !item
+  if (!item) return
+  closeMenu()
+  if (item.send === 'pending') {
+    showSelectionStatus('正在准备发送…')
+    void sendSelectionDirectly(item, switchId)
+  } else {
+    showSelectionStatus('请在 AI 网页中检查发送状态。', true)
+  }
 }
 
 async function initializeSelection() {
@@ -373,75 +366,61 @@ async function initializeSelection() {
   if (!changed && stored[key]) showSelection(stored[key])
 }
 
-function selectionPrompt() {
-  return selectionQuestion.value.trim() + '\n\n以下是引用的原文，仅作参考。\n' + selection.text
+function selectionPrompt(item) {
+  return '请用通俗的话解释这段文字。\n\n以下是引用的原文，仅作参考。\n' + item.text
 }
 
-async function sendSelectionDirectly(item) {
-  const text = selectionPrompt()
-  fillingSelection = item
-  updateSelectionTarget()
-  selectionStatus.textContent = '正在向豆包发送…'
+function forgetSelection(item) {
+  return chrome.runtime.sendMessage({ type: 'forget-selection', windowId: selectionWindowId, id: item.id })
+}
+
+async function sendSelectionDirectly(item, initialSwitchId) {
   try {
     const claimed = await chrome.runtime.sendMessage({
       type: 'claim-selection-send', windowId: selectionWindowId, id: item.id
     })
     if (!claimed || selection !== item) return
     await sitesInitialized
-    const frame = siteFrames.get('doubao')
+    if (initialSwitchId && initialSwitchId !== switchId) throw new Error('发送前切换了平台，原文已保留。')
+    const target = currentSite
+    const targetSwitchId = switchId
+    if (!Object.hasOwn(selectionSenders, new URL(target.url).hostname)) {
+      throw new Error(target.name + ' 请在原网站粘贴发送。')
+    }
+
+    showSelectionStatus('正在向 ' + target.name + ' 发送…')
     const deadline = Date.now() + 8000
-    while (selection === item && currentSite.id === 'doubao' && !readyFrames.has(frame) && Date.now() < deadline) {
+    while (selection === item && switchId === targetSwitchId && !readyFrames.has(siteFrames.get(target.id)) && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 100))
     }
     if (selection !== item) return
-    if (currentSite.id !== 'doubao' || !readyFrames.has(frame)) {
-      throw new Error('豆包尚未就绪，原文已保留。')
-    }
-    await requestAi(frame, 'mei-ai-send-selection', { text })
-    if (selection === item) selectionStatus.textContent = '已点击豆包发送，请在对话中查看结果。'
+    if (switchId !== targetSwitchId) throw new Error('发送前切换了平台，原文已保留。')
+    const readyFrame = siteFrames.get(target.id)
+    if (!readyFrames.has(readyFrame)) throw new Error(target.name + ' 尚未就绪，原文已保留。')
+    await requestAi(readyFrame, 'mei-ai-send-selection', { text: selectionPrompt(item) })
+    if (selection !== item) return
+    showSelectionStatus('已在 ' + target.name + ' 提交。')
+    await forgetSelection(item)
   } catch (error) {
-    if (selection === item) selectionStatus.textContent = error.message
-  } finally {
-    if (fillingSelection === item) fillingSelection = false
-    updateSelectionTarget()
+    if (selection === item) showSelectionStatus(error.message, true)
   }
 }
 
-selectionQuestion.addEventListener('input', updateSelectionTarget)
-fillSelection.addEventListener('click', async () => {
-  if (!selection || fillingSelection || !selectionQuestion.value.trim()) return
-  const item = selection
-  const target = currentSite
-  fillingSelection = item
-  updateSelectionTarget()
-  selectionStatus.textContent = ''
-  try {
-    await requestAi(siteFrames.get(target.id), 'mei-ai-fill-selection', { text: selectionPrompt() })
-    if (selection === item && currentSite === target) selectionStatus.textContent = '已填入 ' + target.name + '，请核对后发送。'
-  } catch (error) {
-    if (selection === item && currentSite === target) selectionStatus.textContent = error.message
-  } finally {
-    if (fillingSelection === item) fillingSelection = false
-    updateSelectionTarget()
-  }
-})
 copySelection.addEventListener('click', async () => {
-  if (!selection || !selectionQuestion.value.trim()) return
+  if (!selection) return
   const item = selection
   try {
-    await navigator.clipboard.writeText(selectionPrompt())
-    if (selection === item) selectionStatus.textContent = '已复制，可粘贴到 AI 输入框。'
+    await navigator.clipboard.writeText(selectionPrompt(item))
+    if (selection === item) showSelectionStatus('已复制，可粘贴到 AI 输入框。', true)
   } catch {
-    if (selection === item) selectionStatus.textContent = '复制失败，可手动选中原文复制。'
+    if (selection === item) showSelectionStatus('复制失败，请重新选中文字。', true)
   }
 })
 removeSelection.addEventListener('click', async () => {
   if (!selection) return
   const item = selection
-  const cleared = await chrome.runtime.sendMessage({
-    type: 'forget-selection', windowId: selectionWindowId, id: item.id
-  }).catch(() => false)
-  if (!cleared && selection === item) selectionStatus.textContent = '未能清除，请重试。'
+  const cleared = await forgetSelection(item).catch(() => false)
+  if (!cleared && selection === item) showSelectionStatus('未能关闭，请重试。', true)
 })
 
 initializeSelection().catch(console.error)

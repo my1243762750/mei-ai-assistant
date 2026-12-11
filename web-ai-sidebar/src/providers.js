@@ -10,9 +10,20 @@ export const externalProviders = [
   { id: 'qianwen', name: '千问', url: 'https://www.qianwen.com/', mode: 'external' }
 ]
 
-export const selectionEditors = {
-  'www.doubao.com': ['#doc_editor [contenteditable="true"]', '.tiptap.ProseMirror[contenteditable="true"]'],
-  'yuanbao.tencent.com': ['.ql-editor[contenteditable="true"]']
+export const selectionSenders = {
+  'www.doubao.com': {
+    inputs: ['#doc_editor [contenteditable="true"]', '.tiptap.ProseMirror[contenteditable="true"]'],
+    send: 'button[data-testid="chat_input_send_button"][data-chat-action="send"][aria-disabled="false"]'
+  },
+  'yuanbao.tencent.com': {
+    inputs: ['.ql-editor[contenteditable="true"]'],
+    send: '#yuanbao-send-btn[aria-label="发送"]'
+  },
+  'www.kimi.com': {
+    inputs: ['.chat-input-editor[contenteditable="true"]'],
+    send: '.send-button-container:has(.send-icon)',
+    login: '.next-sidebar-history-list__login, .login-button'
+  }
 }
 
 export function hostPattern(url) {

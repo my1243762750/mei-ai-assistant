@@ -1,14 +1,15 @@
-import { selectionEditors } from './src/providers.js'
+import { selectionSenders } from './src/providers.js'
 import { comparableText, currentText, findInput, replaceDraft } from './src/send-dom.js'
 
 function comparableDraft(text) {
   return comparableText(text).replace(/[ \t]+/g, ' ')
 }
 
-function doubaoNeedsLogin() {
-  if (new URLSearchParams(location.search).get('from_logout') === '1') return true
+function needsLogin(sender) {
+  if (document.querySelector(sender.login || '[data-placeholder*="请登录"]')) return true
+  if (location.hostname === 'www.doubao.com' && new URLSearchParams(location.search).get('from_logout') === '1') return true
   return [...document.querySelectorAll('button, a, [role="button"]')].some(element =>
-    element.getClientRects().length && /^(登录|立即登录|登录豆包)$/.test((element.getAttribute('aria-label') || element.textContent).trim())
+    element.getClientRects().length && /^(登录|立即登录|登录豆包|log in|sign in)$/i.test((element.getAttribute('aria-label') || element.textContent).trim())
   )
 }
 
@@ -71,32 +72,38 @@ if (window.top !== window && window.parent === window.top &&
     if (event.source !== window.parent || event.origin !== extensionOrigin) return
 
     const { type, requestId, text, name } = event.data || {}
-    if (!['mei-ai-attach', 'mei-ai-fill-selection', 'mei-ai-send-selection'].includes(type)) return
+    if (!['mei-ai-attach', 'mei-ai-send-selection'].includes(type)) return
     if (typeof requestId !== 'string' || typeof text !== 'string' || !text.trim()) return
     const reply = payload => window.parent.postMessage({ type: type + '-result', requestId, ...payload }, extensionOrigin)
     try {
-      if (type !== 'mei-ai-attach') {
-        const direct = type === 'mei-ai-send-selection'
-        if (direct && location.hostname !== 'www.doubao.com') throw new Error('当前平台请手动发送。')
-        if (direct && doubaoNeedsLogin()) throw new Error('请先登录豆包。原文已保留。')
-        const input = findInput(selectionEditors[location.hostname] || [])
-        if (!input || input.readOnly || input.getAttribute('aria-disabled') === 'true' ||
-            input.matches('[data-placeholder*="请登录"]')) {
-          throw new Error('找不到可用的 AI 输入框，请确认已登录，或复制后手动粘贴。')
+      if (type === 'mei-ai-send-selection') {
+        const sender = selectionSenders[location.hostname]
+        if (!sender) throw new Error('这个平台请在原网站粘贴发送。')
+        if (needsLogin(sender)) throw new Error('请先登录当前 AI，原文已保留。')
+        const input = findInput(sender.inputs)
+        if (!input || input.readOnly || input.getAttribute('aria-disabled') === 'true') {
+          throw new Error('当前 AI 输入框尚未就绪，原文已保留。')
         }
+        if (comparableDraft(currentText(input))) throw new Error('当前 AI 有未发送的草稿，原文已保留。')
         const expected = comparableDraft(text)
-        const draft = comparableDraft(currentText(input))
-        if (draft && (direct || draft !== expected)) throw new Error('AI 输入框已有草稿，请处理后重试，或复制问题。')
-        if (!draft) replaceDraft(input, text)
-        await new Promise(resolve => setTimeout(resolve, 180))
-        if (!input.isConnected || comparableDraft(currentText(input)) !== expected) throw new Error('请检查 AI 输入框，或复制问题后粘贴。')
-        if (direct) {
-          const buttons = [...document.querySelectorAll('button[data-testid="chat_input_send_button"][data-chat-action="send"]')]
-            .filter(button => button.getClientRects().length && !button.disabled && button.getAttribute('aria-disabled') === 'false')
-          if (doubaoNeedsLogin()) throw new Error('请先登录豆包。原文已保留。')
-          if (buttons.length !== 1) throw new Error('正文已填入，豆包发送按钮未就绪，请在网页中检查。')
-          buttons[0].click()
+        if (input.matches('[data-lexical-editor="true"]')) {
+          input.focus()
+          const clipboardData = new DataTransfer()
+          clipboardData.setData('text/plain', text)
+          input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+        } else {
+          replaceDraft(input, text)
         }
+        await new Promise(resolve => setTimeout(resolve, 180))
+        if (!input.isConnected || comparableDraft(currentText(input)) !== expected) {
+          throw new Error('未能确认输入框内容，可复制后手动发送。')
+        }
+        if (needsLogin(sender)) throw new Error('请先登录当前 AI，原文已保留。')
+        const buttons = [...document.querySelectorAll(sender.send)]
+          .filter(button => button.getClientRects().length && !button.disabled &&
+            button.getAttribute('aria-disabled') !== 'true' && !String(button.className).includes('--disabled'))
+        if (buttons.length !== 1) throw new Error('文字已填入，发送按钮尚未就绪，请在 AI 网页中检查。')
+        buttons[0].click()
         reply({ success: true })
         return
       }
