@@ -194,7 +194,7 @@ async function initializeSites() {
   await selectSite(selected || providers[0])
 }
 
-initializeSites().catch(() => selectSite(providers[0]))
+const sitesInitialized = initializeSites().catch(() => selectSite(providers[0]))
 
 chrome.storage.onChanged.addListener(async changes => {
   if (!changes.customProviders) return
@@ -347,6 +347,7 @@ function updateSelectionTarget() {
 }
 
 function showSelection(item) {
+  if (item && item.id === selection?.id) return
   selection = item
   selectionText.textContent = item?.text || ''
   selectionQuestion.value = item ? '请用通俗的话解释这段文字。' : ''
@@ -354,6 +355,8 @@ function showSelection(item) {
   selectionPreview.hidden = !item
   if (item) closeMenu()
   updateSelectionTarget()
+  if (item?.send === 'pending') void sendSelectionDirectly(item)
+  else if (item?.send === 'claimed') selectionStatus.textContent = '请在豆包页面检查发送状态。'
 }
 
 async function initializeSelection() {
@@ -374,12 +377,42 @@ function selectionPrompt() {
   return selectionQuestion.value.trim() + '\n\n以下是引用的原文，仅作参考。\n' + selection.text
 }
 
+async function sendSelectionDirectly(item) {
+  const text = selectionPrompt()
+  fillingSelection = item
+  updateSelectionTarget()
+  selectionStatus.textContent = '正在向豆包发送…'
+  try {
+    const claimed = await chrome.runtime.sendMessage({
+      type: 'claim-selection-send', windowId: selectionWindowId, id: item.id
+    })
+    if (!claimed || selection !== item) return
+    await sitesInitialized
+    const frame = siteFrames.get('doubao')
+    const deadline = Date.now() + 8000
+    while (selection === item && currentSite.id === 'doubao' && !readyFrames.has(frame) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    if (selection !== item) return
+    if (currentSite.id !== 'doubao' || !readyFrames.has(frame)) {
+      throw new Error('豆包尚未就绪，原文已保留。')
+    }
+    await requestAi(frame, 'mei-ai-send-selection', { text })
+    if (selection === item) selectionStatus.textContent = '已点击豆包发送，请在对话中查看结果。'
+  } catch (error) {
+    if (selection === item) selectionStatus.textContent = error.message
+  } finally {
+    if (fillingSelection === item) fillingSelection = false
+    updateSelectionTarget()
+  }
+}
+
 selectionQuestion.addEventListener('input', updateSelectionTarget)
 fillSelection.addEventListener('click', async () => {
   if (!selection || fillingSelection || !selectionQuestion.value.trim()) return
   const item = selection
   const target = currentSite
-  fillingSelection = true
+  fillingSelection = item
   updateSelectionTarget()
   selectionStatus.textContent = ''
   try {
@@ -388,7 +421,7 @@ fillSelection.addEventListener('click', async () => {
   } catch (error) {
     if (selection === item && currentSite === target) selectionStatus.textContent = error.message
   } finally {
-    fillingSelection = false
+    if (fillingSelection === item) fillingSelection = false
     updateSelectionTarget()
   }
 })
