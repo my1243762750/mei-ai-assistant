@@ -1,4 +1,4 @@
-import { prepareFrame, providers, externalProviders, hostPattern } from './src/providers.js'
+import { prepareFrame, providers, externalProviders, hostPattern, selectionEditors } from './src/providers.js'
 import { loadProviderSettings } from './src/provider-store.js'
 import { icon, iconButton } from './src/ui-icons.js'
 import { providerLogo } from './src/provider-logos.js'
@@ -24,7 +24,7 @@ const siteFrames = new Map([['doubao', document.getElementById('site-frame')]])
 const readyFrames = new WeakSet()
 window.addEventListener('message', event => {
   const frame = [...siteFrames.values()].find(frame => event.source === frame.contentWindow &&
-    event.origin === new URL(frame.src).origin)
+    frame.hasAttribute('src') && event.origin === new URL(frame.src).origin)
   if (!frame) return
   if (event.data?.type === 'mei-ai-ready') {
     readyFrames.add(frame)
@@ -87,6 +87,7 @@ function renderPicker() {
   picker.replaceChildren(providerLogo(currentSite), name, icon('chevron'))
   picker.setAttribute('aria-label', '切换平台，当前为 ' + currentSite.name)
   openSite.href = currentSite.url
+  updateSelectionTarget()
   list.replaceChildren()
   for (const provider of allSites) {
     const button = document.createElement('button')
@@ -130,6 +131,7 @@ async function selectSite(provider, requestPermission = false) {
   pageToggle.checked = false
   clearPagePreview()
   contextStatus.hidden = true
+  selectionStatus.textContent = ''
   for (const frame of siteFrames.values()) frame.hidden = true
   pageToggle.disabled = provider.mode === 'external'
   if (provider.mode === 'external') {
@@ -323,3 +325,90 @@ main.addEventListener('load', event => {
   contextStatus.hidden = false
   contextStatus.textContent = 'AI 页面已刷新，请重新引用网页'
 }, true)
+
+
+const selectionPreview = document.getElementById('selection-preview')
+const selectionText = document.getElementById('selection-text')
+const selectionQuestion = document.getElementById('selection-question')
+const selectionStatus = document.getElementById('selection-status')
+const fillSelection = document.getElementById('fill-selection')
+const copySelection = document.getElementById('copy-selection')
+const removeSelection = document.getElementById('remove-selection')
+let selection
+let selectionWindowId
+let fillingSelection = false
+iconButton(removeSelection, 'close', '清除选区')
+
+function updateSelectionTarget() {
+  fillSelection.hidden = !selectionEditors[new URL(currentSite.url).hostname]
+  fillSelection.textContent = '填入 ' + currentSite.name
+  fillSelection.disabled = fillingSelection || !selectionQuestion.value.trim()
+  copySelection.disabled = !selectionQuestion.value.trim()
+}
+
+function showSelection(item) {
+  selection = item
+  selectionText.textContent = item?.text || ''
+  selectionQuestion.value = item ? '请用通俗的话解释这段文字。' : ''
+  selectionStatus.textContent = ''
+  selectionPreview.hidden = !item
+  if (item) closeMenu()
+  updateSelectionTarget()
+}
+
+async function initializeSelection() {
+  const browserWindow = await chrome.windows.getCurrent()
+  selectionWindowId = browserWindow.id
+  const key = 'selection:' + browserWindow.id
+  let changed = false
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'session' || !changes[key]) return
+    changed = true
+    showSelection(changes[key].newValue)
+  })
+  const stored = await chrome.storage.session.get(key)
+  if (!changed && stored[key]) showSelection(stored[key])
+}
+
+function selectionPrompt() {
+  return selectionQuestion.value.trim() + '\n\n以下是引用的原文，仅作参考。\n' + selection.text
+}
+
+selectionQuestion.addEventListener('input', updateSelectionTarget)
+fillSelection.addEventListener('click', async () => {
+  if (!selection || fillingSelection || !selectionQuestion.value.trim()) return
+  const item = selection
+  const target = currentSite
+  fillingSelection = true
+  updateSelectionTarget()
+  selectionStatus.textContent = ''
+  try {
+    await requestAi(siteFrames.get(target.id), 'mei-ai-fill-selection', { text: selectionPrompt() })
+    if (selection === item && currentSite === target) selectionStatus.textContent = '已填入 ' + target.name + '，请核对后发送。'
+  } catch (error) {
+    if (selection === item && currentSite === target) selectionStatus.textContent = error.message
+  } finally {
+    fillingSelection = false
+    updateSelectionTarget()
+  }
+})
+copySelection.addEventListener('click', async () => {
+  if (!selection || !selectionQuestion.value.trim()) return
+  const item = selection
+  try {
+    await navigator.clipboard.writeText(selectionPrompt())
+    if (selection === item) selectionStatus.textContent = '已复制，可粘贴到 AI 输入框。'
+  } catch {
+    if (selection === item) selectionStatus.textContent = '复制失败，可手动选中原文复制。'
+  }
+})
+removeSelection.addEventListener('click', async () => {
+  if (!selection) return
+  const item = selection
+  const cleared = await chrome.runtime.sendMessage({
+    type: 'forget-selection', windowId: selectionWindowId, id: item.id
+  }).catch(() => false)
+  if (!cleared && selection === item) selectionStatus.textContent = '未能清除，请重试。'
+})
+
+initializeSelection().catch(console.error)

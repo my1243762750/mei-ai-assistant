@@ -1,3 +1,10 @@
+import { selectionEditors } from './src/providers.js'
+import { comparableText, currentText, findInput, replaceDraft } from './src/send-dom.js'
+
+function comparableDraft(text) {
+  return comparableText(text).replace(/[ \t]+/g, ' ')
+}
+
 const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
 if (window.top !== window && window.parent === window.top &&
     location.ancestorOrigins?.[0] === extensionOrigin && !window.__meiAiFrameInitialized) {
@@ -56,12 +63,26 @@ if (window.top !== window && window.parent === window.top &&
   window.addEventListener('message', async event => {
     if (event.source !== window.parent || event.origin !== extensionOrigin) return
 
-    if (event.data?.type !== 'mei-ai-attach') return
-
-    const { requestId, text, name } = event.data
+    const { type, requestId, text, name } = event.data || {}
+    if (!['mei-ai-attach', 'mei-ai-fill-selection'].includes(type)) return
     if (typeof requestId !== 'string' || typeof text !== 'string' || !text.trim()) return
-    const reply = payload => window.parent.postMessage({ type: 'mei-ai-attach-result', requestId, ...payload }, extensionOrigin)
+    const reply = payload => window.parent.postMessage({ type: type + '-result', requestId, ...payload }, extensionOrigin)
     try {
+      if (type === 'mei-ai-fill-selection') {
+        const input = findInput(selectionEditors[location.hostname] || [])
+        if (!input || input.readOnly || input.getAttribute('aria-disabled') === 'true' ||
+            input.matches('[data-placeholder*="请登录"]')) {
+          throw new Error('找不到可用的 AI 输入框，请确认已登录，或复制后手动粘贴。')
+        }
+        const expected = comparableDraft(text)
+        const draft = comparableDraft(currentText(input))
+        if (draft && draft !== expected) throw new Error('AI 输入框已有草稿，请处理后重试，或复制问题。')
+        if (!draft) replaceDraft(input, text)
+        await new Promise(resolve => setTimeout(resolve, 180))
+        if (comparableDraft(currentText(input)) !== expected) throw new Error('请检查 AI 输入框，或复制问题后粘贴。')
+        reply({ success: true })
+        return
+      }
       const file = new File([text], typeof name === 'string' ? name : '网页引用.txt', { type: 'text/plain' })
       const input = fileInput([file]) || await openAttachmentEntry([file])
       if (!input) throw new Error('这个平台没有可用的文本附件入口')

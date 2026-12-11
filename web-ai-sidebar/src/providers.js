@@ -10,6 +10,11 @@ export const externalProviders = [
   { id: 'qianwen', name: '千问', url: 'https://www.qianwen.com/', mode: 'external' }
 ]
 
+export const selectionEditors = {
+  'www.doubao.com': ['#doc_editor [contenteditable="true"]', '.tiptap.ProseMirror[contenteditable="true"]'],
+  'yuanbao.tencent.com': ['.ql-editor[contenteditable="true"]']
+}
+
 export function hostPattern(url) {
   const parsed = new URL(url)
   return `${parsed.protocol}//${parsed.hostname}/*`

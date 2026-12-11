@@ -33,6 +33,19 @@
       </div>
       <button id="attach-page" type="button" hidden></button>
     </section>
+    <section id="selection-preview" class="page-preview" aria-labelledby="selection-title" hidden>
+      <div class="selection-head">
+        <strong id="selection-title">解释选中文字</strong>
+        <button id="remove-selection" class="icon-action" type="button"></button>
+      </div>
+      <pre id="selection-text" aria-label="所选原文" tabindex="0"></pre>
+      <textarea id="selection-question" aria-label="提问" rows="2"></textarea>
+      <div class="selection-actions">
+        <button id="copy-selection" type="button">复制问题和原文</button>
+        <button id="fill-selection" type="button"></button>
+      </div>
+      <p id="selection-status" role="status"></p>
+    </section>
     <p id="context-status" role="status" hidden></p>
     <p id="site-hint" class="site-hint" role="status" hidden>请在网页中登录。若页面空白，请点击顶部图标打开原站。</p>
     <main>
