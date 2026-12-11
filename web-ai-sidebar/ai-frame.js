@@ -13,10 +13,68 @@ function needsLogin(sender) {
   )
 }
 
+function getSendButton(sender) {
+  const buttons = [...document.querySelectorAll(sender.send)]
+    .filter(button => button.getClientRects().length && !button.disabled &&
+      button.getAttribute('aria-disabled') !== 'true' && !String(button.className).includes('--disabled'))
+  return buttons.length === 1 ? buttons[0] : null
+}
+
+async function prepareDoubaoScreenshot(bytes) {
+  const sender = selectionSenders['www.doubao.com']
+  if (needsLogin(sender)) throw new Error('请先登录豆包，也可复制截图。')
+  const input = findInput(sender.inputs)
+  const attachments = '[data-testid="attachment_area"] [data-testid^="attachment-"][role="button"]'
+  if (!input || input.readOnly || input.getAttribute('aria-disabled') === 'true') {
+    throw new Error('豆包输入框尚未就绪。')
+  }
+  if (comparableDraft(currentText(input)) || document.querySelector(attachments)) {
+    throw new Error('豆包已有草稿或附件，请处理后再试。')
+  }
+
+  const text = '请解释这张截图中的内容。'
+  replaceDraft(input, text)
+  if (comparableDraft(currentText(input)) !== text) throw new Error('未能写入提问，请复制截图后手动发送。')
+  const name = '截图-' + crypto.randomUUID().slice(0, 8) + '.png'
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File([bytes], name, { type: 'image/png' }))
+  input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+
+  function readyButton() {
+    const card = document.querySelector('[data-testid="attachment-image-card"][aria-label="' + name + '"]')
+    if (card?.querySelector('[data-testid="attachment-delete-btn"]') &&
+        !card.querySelector('[role="progressbar"], [aria-busy="true"], [class*="loading" i], [class*="uploading" i]') &&
+        [...card.querySelectorAll('img[alt="image"]')].some(image => image.complete && image.naturalWidth > 0) &&
+        document.querySelectorAll(attachments).length === 1) return getSendButton(sender)
+    return null
+  }
+
+  const deadline = Date.now() + 16000
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 160))
+    if (!input.isConnected || comparableDraft(currentText(input)) !== text || needsLogin(sender)) {
+      throw new Error('豆包页面或草稿有变化，请在网页中检查。')
+    }
+    if (readyButton()) {
+      const expires = Date.now() + 5000
+      return () => {
+        const button = readyButton()
+        if (Date.now() > expires || needsLogin(sender) || !input.isConnected ||
+            comparableDraft(currentText(input)) !== text || !button) {
+          throw new Error('截图或输入框已变化，请在豆包中检查。')
+        }
+        button.click()
+      }
+    }
+  }
+  throw new Error('未确认截图上传完成，请检查豆包附件。')
+}
+
 const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '')
 if (window.top !== window && window.parent === window.top &&
     location.ancestorOrigins?.[0] === extensionOrigin && !window.__meiAiFrameInitialized) {
   window.__meiAiFrameInitialized = true
+  let pendingScreenshot
   const acceptsFile = (input, file) => !input.accept || input.accept.split(',').some(value => {
     const accept = value.trim().toLowerCase()
     return accept === '*' || accept === '*/*' || (accept.startsWith('.') ? file.name.toLowerCase().endsWith(accept)
@@ -71,11 +129,31 @@ if (window.top !== window && window.parent === window.top &&
   window.addEventListener('message', async event => {
     if (event.source !== window.parent || event.origin !== extensionOrigin) return
 
-    const { type, requestId, text, name } = event.data || {}
-    if (!['mei-ai-attach', 'mei-ai-send-selection'].includes(type)) return
-    if (typeof requestId !== 'string' || typeof text !== 'string' || !text.trim()) return
+    const { type, requestId, text, name, bytes, token } = event.data || {}
+    if (!['mei-ai-attach', 'mei-ai-send-selection', 'mei-ai-prepare-screenshot', 'mei-ai-commit-screenshot'].includes(type)) return
+    if (typeof requestId !== 'string') return
+    if ((type === 'mei-ai-attach' || type === 'mei-ai-send-selection') && (typeof text !== 'string' || !text.trim())) return
     const reply = payload => window.parent.postMessage({ type: type + '-result', requestId, ...payload }, extensionOrigin)
     try {
+      if (type === 'mei-ai-commit-screenshot') {
+        if (pendingScreenshot?.token !== token || !pendingScreenshot) throw new Error('截图已失效，请重新框选。')
+        const { commit } = pendingScreenshot
+        pendingScreenshot = null
+        commit()
+        reply({ success: true })
+        return
+      }
+      if (type === 'mei-ai-prepare-screenshot') {
+        if (location.hostname !== 'www.doubao.com') throw new Error('当前平台请复制截图后手动发送。')
+        if (!(bytes instanceof ArrayBuffer) || !bytes.byteLength || bytes.byteLength > 20 * 1024 * 1024) {
+          throw new Error('截图过大或无效，请重选较小区域。')
+        }
+        pendingScreenshot = null
+        const commit = await prepareDoubaoScreenshot(bytes)
+        pendingScreenshot = { token: requestId, commit }
+        reply({ success: true, token: requestId })
+        return
+      }
       if (type === 'mei-ai-send-selection') {
         const sender = selectionSenders[location.hostname]
         if (!sender) throw new Error('这个平台请在原网站粘贴发送。')
@@ -99,11 +177,9 @@ if (window.top !== window && window.parent === window.top &&
           throw new Error('未能确认输入框内容，可复制后手动发送。')
         }
         if (needsLogin(sender)) throw new Error('请先登录当前 AI，原文已保留。')
-        const buttons = [...document.querySelectorAll(sender.send)]
-          .filter(button => button.getClientRects().length && !button.disabled &&
-            button.getAttribute('aria-disabled') !== 'true' && !String(button.className).includes('--disabled'))
-        if (buttons.length !== 1) throw new Error('文字已填入，发送按钮尚未就绪，请在 AI 网页中检查。')
-        buttons[0].click()
+        const button = getSendButton(sender)
+        if (!button) throw new Error('文字已填入，发送按钮尚未就绪，请在 AI 网页中检查。')
+        button.click()
         reply({ success: true })
         return
       }

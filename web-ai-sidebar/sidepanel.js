@@ -1,3 +1,4 @@
+import { setupRegionCapture } from './src/region-capture.js'
 import { prepareFrame, providers, externalProviders, hostPattern, selectionSenders } from './src/providers.js'
 import { loadProviderSettings } from './src/provider-store.js'
 import { icon, iconButton } from './src/ui-icons.js'
@@ -299,7 +300,7 @@ function requestAi(frame, type, payload) {
       const error = new Error('未能确认操作结果，请检查 AI 页面')
       error.uncertain = true
       reject(error)
-    }, 10000)
+    }, type === 'mei-ai-prepare-screenshot' ? 22000 : 10000)
     function onResult(event) {
       if (event.source !== frame.contentWindow || event.origin !== origin ||
           event.data?.type !== responseType || event.data.requestId !== requestId) return
@@ -424,3 +425,11 @@ removeSelection.addEventListener('click', async () => {
 })
 
 initializeSelection().catch(console.error)
+
+
+setupRegionCapture({
+  currentSite: () => currentSite,
+  supportsSend: () => currentSite.id === 'doubao',
+  prepare: (site, bytes) => requestAi(siteFrames.get(site.id), 'mei-ai-prepare-screenshot', { bytes }),
+  commit: (site, token) => requestAi(siteFrames.get(site.id), 'mei-ai-commit-screenshot', { token })
+}).catch(console.error)
