@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "多 AI 工作台",
-  "version": "0.7.6",
-  "description": "在 Edge 侧栏使用常用 AI，解释网页选中文字，并预览和引用当前网页。",
+  "version": "0.7.7",
+  "description": "在 Edge 侧栏使用常用 AI，右键解释选中文字或框选网页截图。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

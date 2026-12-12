@@ -20,6 +20,7 @@ svg { display: block; width: 19px; height: 19px; }
 .provider-mark img { display: block; width: 22px; height: 22px; object-fit: contain; }
 .provider-mark.custom-mark { border-color: #d9e4ff; color: #315fdd; background: #edf3ff; font-size: 11px; font-weight: 750; }
 .page-toggle { position: relative; display: grid; flex: 0 0 auto; place-items: center; width: 38px; height: 38px; color: #64728d; border: 0; border-radius: 11px; cursor: pointer; }
+.page-toggle[hidden] { display: none; }
 .page-toggle:hover, .page-toggle:focus-within { color: #315fdd; background: #f2f6ff; }
 .page-toggle:has(input:checked) { color: #315fdd; border-color: #adc1fa; background: #edf3ff; }
 .page-toggle input { position: absolute; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
