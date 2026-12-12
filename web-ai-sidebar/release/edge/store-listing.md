@@ -2,7 +2,7 @@
 
 - 名称：多 AI 工作台
 - 分类：效率
-- 版本：0.7.8
+- 版本：1.0.0
 - 扩展包：`../../web-ai-sidebar.zip`
 - 商店图标：`store-logo.png`
 - 隐私政策：`privacy.html`。发布到可匿名访问的 HTTPS 地址后填写实际网址。
