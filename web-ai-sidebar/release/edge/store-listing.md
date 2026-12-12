@@ -5,7 +5,7 @@
 - 版本：1.0.0
 - 扩展包：`../../web-ai-sidebar.zip`
 - 商店图标：`store-logo.png`
-- 隐私政策：`privacy.html`。发布到可匿名访问的 HTTPS 地址后填写实际网址。
+- 隐私政策：`privacy.md`，公开地址为 `https://github.com/my1243762750/mei-ai-assistant/blob/codex/edge-sidebar-release/web-ai-sidebar/release/edge/privacy.md`。
 
 ## 商店长描述
 
