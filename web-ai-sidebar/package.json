@@ -13,8 +13,5 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "fflate": "0.8.3"
-  },
-  "dependencies": {
-    "@mozilla/readability": "0.6.0"
   }
 }
