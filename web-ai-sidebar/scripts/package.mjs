@@ -13,8 +13,6 @@ const files = [
   'sidepanel.css',
   'sidepanel.js',
   'ai-frame.js',
-  'page-extractor.js',
-  'licenses/mozilla-readability.txt',
   'icons/icon16.png',
   'icons/icon48.png',
   'icons/icon128.png',

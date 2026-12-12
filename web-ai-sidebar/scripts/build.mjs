@@ -15,7 +15,7 @@ const assets = [
   ...readdirSync(join(root, 'icons/providers')).filter(name => /\.(svg|png|ico)$/.test(name) || name === 'LICENSE')
     .map(name => `icons/providers/${name}`)
 ]
-const scripts = ['background.js', 'sidepanel.js', 'ai-frame.js', 'page-extractor.js']
+const scripts = ['background.js', 'sidepanel.js', 'ai-frame.js']
 
 for (const file of [...assets, ...scripts]) {
   if (!existsSync(join(root, file))) throw new Error(`缺少 ${file}`)
@@ -33,9 +33,6 @@ for (const file of assets) {
   mkdirSync(dirname(target), { recursive: true })
   copyFileSync(join(root, file), target)
 }
-mkdirSync(join(dist, 'licenses'), { recursive: true })
-copyFileSync(join(root, 'node_modules/@mozilla/readability/LICENSE.md'), join(dist, 'licenses/mozilla-readability.txt'))
-
 await build({
   entryPoints: scripts.map(file => join(root, file)),
   outdir: dist,
