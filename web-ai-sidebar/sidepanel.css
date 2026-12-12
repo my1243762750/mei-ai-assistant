@@ -102,12 +102,12 @@ iframe[hidden], #error[hidden] { display: none; }
 .screenshot-heading, .screenshot-actions { display: flex; align-items: center; gap: 8px; }
 .screenshot-heading { justify-content: space-between; }
 .screenshot-heading button { width: 28px; height: 28px; border: 0; padding: 0; background: transparent; }
-.screenshot-actions { justify-content: flex-end; margin-top: 9px; }
+.screenshot-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 9px; }
 .screenshot-actions button { border: 1px solid #dce5f4; border-radius: 8px; padding: 6px 8px; background: #fff; color: #2456cf; font-size: 12px; }
 #screenshot-send { background: #315fdd; border-color: #315fdd; color: #fff; }
 .screenshot-actions button:disabled { opacity: .5; cursor: default; }
 #screenshot-hint, #screenshot-status { margin: 6px 0; line-height: 1.45; color: #45536c; }
+#screenshot-progress { margin: 0; padding: 8px 12px; background: #f2f6ff; color: #45536c; font-size: 12px; }
 #screenshot-status:empty { display: none; }
-#screenshot-preview { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: none; user-select: none; }
-#screenshot-image { display: block; max-width: 100%; max-height: 63vh; pointer-events: none; }
-#screenshot-box { position: absolute; border: 1px solid #315fdd; background: #315fdd33; pointer-events: none; }
+#screenshot-image { display: block; max-width: 100%; max-height: 60vh; margin: 8px auto; border: 1px solid #dce5f4; border-radius: 8px; }
+#screenshot-image[hidden], #screenshot-progress[hidden] { display: none; }

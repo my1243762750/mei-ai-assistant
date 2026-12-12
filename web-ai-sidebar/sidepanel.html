@@ -44,19 +44,18 @@
       <iframe id="site-frame" title="豆包网页版" hidden></iframe>
       <div id="error" role="alert" hidden></div>
     </main>
+    <p id="screenshot-progress" role="status" hidden>请在原网页上拖出选区，按 Esc 取消。</p>
     <dialog id="screenshot-dialog" aria-labelledby="screenshot-title">
       <div class="screenshot-heading">
-        <strong id="screenshot-title">框选截图</strong>
+        <strong id="screenshot-title">截图预览</strong>
         <button id="screenshot-close" class="icon-action" type="button"></button>
       </div>
-      <p id="screenshot-hint">在预览中拖出要发送的区域</p>
-      <div id="screenshot-preview" hidden>
-        <img id="screenshot-image" alt="当前网页可见区域" draggable="false" />
-        <div id="screenshot-box" hidden></div>
-      </div>
+      <p id="screenshot-hint"></p>
+      <img id="screenshot-image" alt="将要处理的截图选区" draggable="false" hidden />
       <div class="screenshot-actions">
-        <button id="screenshot-copy" type="button" disabled>复制截图</button>
-        <button id="screenshot-send" type="button" disabled hidden></button>
+        <button id="screenshot-reselect" type="button">重选</button>
+        <button id="screenshot-copy" type="button" hidden>复制截图</button>
+        <button id="screenshot-send" type="button" hidden></button>
       </div>
       <p id="screenshot-status" role="status"></p>
     </dialog>

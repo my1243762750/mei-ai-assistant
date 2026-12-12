@@ -428,8 +428,9 @@ initializeSelection().catch(console.error)
 
 
 setupRegionCapture({
+  ready: sitesInitialized,
   currentSite: () => currentSite,
-  supportsSend: () => currentSite.id === 'doubao',
+  supportsSend: site => site?.id === 'doubao',
   prepare: (site, bytes) => requestAi(siteFrames.get(site.id), 'mei-ai-prepare-screenshot', { bytes }),
   commit: (site, token) => requestAi(siteFrames.get(site.id), 'mei-ai-commit-screenshot', { token })
 }).catch(console.error)
